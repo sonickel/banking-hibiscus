@@ -21,6 +21,22 @@ JAVA_OPTS=(
 )
 ARGS=(-f "$WORKDIR" -w /run/hibiscus/master.pw)
 
+# Nur lesen: Sende-Optionen der Synchronisierung (fällige SEPA-Überweisungen/-Lastschriften absenden,
+# Daueraufträge abgleichen) vor jedem Start für alle Konten und als Standard abschalten.
+# Hibiscus speichert sie als sync.konto.<id|default>.<option> in den Plugin-Einstellungen.
+P="$WORKDIR/cfg/de.willuhn.jameica.hbci.HBCI.properties"
+if [ -f "$P" ]; then
+  sed -i -E '/^sync\.konto\.[^.=]+\.(uebforeign|sepalast|sepadauer)=/d' "$P"
+fi
+for o in uebforeign sepalast sepadauer; do
+  printf 'sync.konto.default.%s=false\n' "$o" >> "$P"
+done
+for id in $(grep -oE '^sync\.konto\.[0-9]+\.' "$P" 2>/dev/null | cut -d. -f3 | sort -u); do
+  for o in uebforeign sepalast sepadauer; do
+    printf 'sync.konto.%s.%s=false\n' "$id" "$o" >> "$P"
+  done
+done
+
 case "$MODE" in
   server)
     cd "$H"
