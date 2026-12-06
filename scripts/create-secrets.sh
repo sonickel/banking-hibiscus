@@ -12,7 +12,9 @@ for name in jameica_master backup_passphrase; do
   else
     read -r -s -p "Passwort für $name (leer = zufällig erzeugen): " pw; echo
     if [ -z "$pw" ]; then
-      pw=$(tr -dc 'A-Za-z0-9' </dev/urandom | head -c 32)
+      # Nicht "tr </dev/urandom | head": mit pipefail bricht das per SIGPIPE ab.
+      pw=$(head -c 512 /dev/urandom | LC_ALL=C tr -dc 'A-Za-z0-9')
+      pw=${pw:0:32}
       echo "Erzeugt. Bitte jetzt in den Passwort-Manager übernehmen: $pw"
     fi
     printf '%s' "$pw" >"secrets/$name"

@@ -16,7 +16,10 @@ chmod 700 "$SECRETS"
 gen_secret() { # zufällige, URL-sichere Zeichenkette (nur [A-Za-z0-9])
   local f="$SECRETS/$1"
   if [ ! -s "$f" ]; then
-    tr -dc 'A-Za-z0-9' </dev/urandom | head -c "${2:-40}" >"$f"
+    # Nicht "tr </dev/urandom | head": mit pipefail bricht das per SIGPIPE ab.
+    local s
+    s=$(head -c 512 /dev/urandom | LC_ALL=C tr -dc 'A-Za-z0-9')
+    printf '%s' "${s:0:${2:-40}}" >"$f"
   fi
   chmod 600 "$f"
 }
@@ -78,7 +81,8 @@ FLUSH PRIVILEGES;
 SQL
 
 # Hibiscus legt bei MySQL/MariaDB die Tabellen nicht selbst an.
-if ! mariadb --socket=/run/mysqld/mysqld.sock -N -e "SHOW TABLES FROM hibiscus LIKE 'konto'" | grep -q konto; then
+HAS_KONTO=$(mariadb --socket=/run/mysqld/mysqld.sock -N -e "SHOW TABLES FROM hibiscus LIKE 'konto'")
+if [ "$HAS_KONTO" != "konto" ]; then
   log "Hibiscus-Tabellen werden angelegt"
   mariadb --socket=/run/mysqld/mysqld.sock hibiscus <"$H/plugins/hibiscus/sql/mysql-create.sql"
 fi
