@@ -159,7 +159,7 @@ rm -f "$J/jameica.lock"
 install -d -o root -g www-data -m 1770 /run/bankmode
 install -d -o root -g root -m 0755 /run/bankmode-state
 # Sockets für das Hibiscus-Fenster: x11vnc nur für hibiscus, websockify zusätzlich für Caddy.
-install -d -o hibiscus -g caddy -m 2750 /run/vnc
+install -d -o hibiscus -g caddy -m 0750 /run/vnc
 install -d -m 1777 /tmp/.X11-unix
 
 if [ -n "${BACKUP_DIR_IN_CONTAINER:-}" ] && [ ! -s "${BACKUP_PASSPHRASE_FILE:-/run/secrets/backup_passphrase}" ]; then
