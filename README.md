@@ -80,8 +80,10 @@ docker compose exec banking supervisorctl status
   Überweisung/Lastschrift/Zahlung existiert.
 - Symfony liest die Bankdaten mit dem Datenbank-Benutzer `app_ro`, der nur `SELECT` auf
   `hibiscus` hat. Schreiben kann die App nur in ihr eigenes Schema `app`.
-- Im Hibiscus-Server sind die SOAP-Schnittstelle (`hibiscus.soap`) und die XML-RPC-Dienste für
-  Überweisungen, Lastschriften und Adressen entfernt. Übrig bleiben Konten und Umsätze.
+- Im Hibiscus-Server sind die XML-RPC-Dienste für Überweisungen, Lastschriften und Adressen
+  entfernt. Übrig bleiben Konten und Umsätze. Die SOAP-Schnittstelle (`hibiscus.soap`) muss
+  installiert bleiben, weil der Payment Server davon abhängt; sie ist wie XML-RPC nur im Container
+  auf 127.0.0.1 erreichbar, braucht das Master-Passwort und wird von der Web-App nicht benutzt.
 - Grenze: Im Hibiscus-Fenster (Einrichtung/TAN) sind die Überweisungs-Menüs von Hibiscus
   sichtbar, denn das ist das Originalprogramm. Dort bitte nur Bankzugänge einrichten und Abrufe
   bestätigen. Eine Überweisung bräuchte dort trotzdem immer eine TAN aus deiner App.

@@ -55,9 +55,9 @@ RUN test -n "${HIBISCUS_SHA256}" || { echo "HIBISCUS_SHA256 fehlt - bitte script
  && unzip -q /tmp/hibiscus-server.zip -d /opt \
  && rm /tmp/hibiscus-server.zip \
  && test -f ${HIBISCUS_HOME}/jameica-linux64.jar \
- # Nur lesend: Plugins, die Zahlungen per SOAP anbieten, fliegen raus.
- && rm -rf ${HIBISCUS_HOME}/plugins/hibiscus.soap \
- # ... und die XML-RPC-Dienste für Überweisungen/Lastschriften/Adressen werden gar nicht erst registriert.
+ # Nur lesend: Die XML-RPC-Dienste für Überweisungen/Lastschriften/Adressen werden gar nicht erst registriert.
+ # (hibiscus.soap bleibt installiert, weil hibiscus.server davon abhängt; SOAP lauscht nur auf 127.0.0.1
+ # mit Master-Passwort und wird von der Web-App nicht benutzt.)
  && sed -i -E '/<service name="(address|sepa[a-z]+)"/d' ${HIBISCUS_HOME}/plugins/hibiscus.xmlrpc/plugin.xml \
  && ! grep -qE 'service name="sepa' ${HIBISCUS_HOME}/plugins/hibiscus.xmlrpc/plugin.xml \
  && chown -R root:root ${HIBISCUS_HOME} && chmod -R a+rX,go-w ${HIBISCUS_HOME}
