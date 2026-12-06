@@ -160,7 +160,7 @@ setprop "$P" scheduler.interval.minutes "${HIBISCUS_SYNC_MINUTES:-360}"
 setprop "$P" scheduler.exclude.from "${HIBISCUS_SYNC_EXCLUDE_FROM:-0}"
 setprop "$P" scheduler.exclude.to "${HIBISCUS_SYNC_EXCLUDE_TO:-6}"
 setprop "$P" tan.decoupled.tanhandler false
-setprop "$P" tan.decoupled.wait.seconds "${HIBISCUS_PUSHTAN_WAIT:-60}"
+setprop "$P" tan.decoupled.wait.seconds "${HIBISCUS_PUSHTAN_WAIT:-120}"
 chown -R hibiscus:hibiscus "$J"; chmod 700 "$J"
 rm -f "$J/jameica.lock"
 
