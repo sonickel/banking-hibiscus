@@ -1,0 +1,14 @@
+#!/bin/bash
+# websockify für noVNC über Unix-Sockets. Läuft als hibiscus.
+# websockify legt seinen Socket je nach Version selbst mit 0600 an. Deshalb setzen wir danach 0660.
+# Die Gruppe caddy erbt der Socket vom Verzeichnis /run/vnc (setgid, siehe entrypoint).
+set -uo pipefail
+SOCK=/run/vnc/websockify.sock
+rm -f "$SOCK"
+/usr/bin/websockify --web /usr/share/novnc --unix-listen="$SOCK" --unix-target=/run/vnc/x11vnc.sock &
+pid=$!
+trap 'kill -TERM "$pid" 2>/dev/null; wait "$pid"' TERM INT
+for i in $(seq 1 50); do [ -S "$SOCK" ] && break; sleep 0.1; done
+chmod 0660 "$SOCK" || echo "[vnc-proxy] Rechte für $SOCK konnten nicht gesetzt werden"
+echo "[vnc-proxy] $(stat -c '%A %U:%G' "$SOCK")"
+wait "$pid"
