@@ -21,12 +21,14 @@ JAVA_OPTS=(
 )
 ARGS=(-f "$WORKDIR" -w /run/hibiscus/master.pw)
 
-cd "$H"
 case "$MODE" in
   server)
+    cd "$H"
     exec java "${JAVA_OPTS[@]}" -jar jameica-linux64.jar -d -n "${ARGS[@]}"
     ;;
   gui)
+    # Nur das Plugin "hibiscus", ohne Payment Server (siehe Dockerfile, /opt/hibiscus-gui).
+    cd /opt/hibiscus-gui
     export DISPLAY="${DISPLAY:-:1}"
     for i in $(seq 1 30); do [ -S /tmp/.X11-unix/X1 ] && break; sleep 0.5; done
     export GDK_BACKEND=x11 SWT_GTK3=1 NO_AT_BRIDGE=1

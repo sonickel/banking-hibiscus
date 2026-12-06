@@ -65,6 +65,13 @@ RUN test -n "${HIBISCUS_SHA256}" || { echo "HIBISCUS_SHA256 fehlt - bitte script
 # Vorgaben für Hibiscus (Zahlungs-Schnittstellen aus, nur localhost)
 COPY docker/hibiscus/cfg/ ${HIBISCUS_HOME}/cfg/
 
+# Zweite Programm-Ansicht für den Fenster-Modus: dieselben Dateien (Symlinks), aber nur das Plugin
+# "hibiscus". Der Payment Server (hibiscus.server) ersetzt sonst die Dialoge durch seine
+# nicht-interaktive Variante, dann fragt Hibiscus weder BLZ noch PIN noch TAN ab.
+RUN mkdir -p /opt/hibiscus-gui/plugins \
+ && for f in ${HIBISCUS_HOME}/*; do [ "$(basename "$f")" = plugins ] || ln -s "$f" /opt/hibiscus-gui/; done \
+ && ln -s ${HIBISCUS_HOME}/plugins/hibiscus /opt/hibiscus-gui/plugins/hibiscus
+
 # Dienste
 COPY docker/supervisor/supervisord.conf /etc/supervisor/supervisord.conf
 COPY docker/caddy/Caddyfile /etc/caddy/Caddyfile
