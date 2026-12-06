@@ -7,6 +7,7 @@ services:
         autoconfigure: true
         bind:
             $bankModeDir: '%env(resolve:BANKMODE_DIR)%'
+            $bankModeStateFile: '%env(resolve:BANKMODE_STATE_FILE)%'
 
     App\:
         resource: '../src/'

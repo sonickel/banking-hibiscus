@@ -3,17 +3,21 @@
 # Läuft als root unter supervisord. Die Web-App (www-data) darf nur eine Anfrage-Datei
 # mit "gui" oder "server" ablegen; alles andere wird ignoriert.
 set -uo pipefail
-DIR=/run/bankmode
-REQ="$DIR/request"
-STATE="$DIR/state"
+# Anfrage-Verzeichnis: www-data darf hier schreiben. Zustand liegt getrennt in einem Verzeichnis,
+# in das nur root schreibt (sonst könnte www-data per Symlink root eine fremde Datei überschreiben lassen).
+REQ=/run/bankmode/request
+STATE_DIR=/run/bankmode-state
+STATE="$STATE_DIR/state"
 GUI_MAX=$(( ${BANK_GUI_MAX_MINUTES:-30} * 60 ))
 SUP=(supervisorctl -c /etc/supervisor/supervisord.conf)
 
 mode=""; since=0
 set_state() {
   mode="$1"; since=$(date +%s)
-  printf '{"mode":"%s","since":%d,"guiMaxSeconds":%d}\n' "$mode" "$since" "$GUI_MAX" >"$STATE.tmp"
-  chmod 644 "$STATE.tmp"; mv -f "$STATE.tmp" "$STATE"
+  local tmp
+  tmp=$(mktemp "$STATE_DIR/.state.XXXXXX")
+  printf '{"mode":"%s","since":%d,"guiMaxSeconds":%d}\n' "$mode" "$since" "$GUI_MAX" >"$tmp"
+  chmod 644 "$tmp"; mv -f "$tmp" "$STATE"
   echo "[modectl] Modus: $mode"
 }
 is_running() { "${SUP[@]}" status "$1" 2>/dev/null | grep -qE 'RUNNING|STARTING'; }
@@ -41,7 +45,9 @@ to_server
 
 while true; do
   sleep 2
-  if [ -f "$REQ" ]; then
+  if [ -L "$REQ" ]; then
+    rm -f "$REQ"; echo "[modectl] Symlink als Anfrage ignoriert"
+  elif [ -f "$REQ" ]; then
     req=$(head -c 16 "$REQ" 2>/dev/null | tr -dc 'a-z')
     rm -f "$REQ"
     case "$req" in

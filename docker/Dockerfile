@@ -18,7 +18,7 @@ RUN composer install --no-dev --no-scripts --no-autoloader --prefer-dist --no-in
 COPY app/ ./
 RUN composer dump-autoload --no-dev --classmap-authoritative \
  && APP_ENV=prod APP_SECRET=build-only DATABASE_URL="mysql://x:x@localhost/x?serverVersion=11.8.0-MariaDB" \
-      HIBISCUS_DATABASE_URL="mysql://x:x@localhost/x?serverVersion=11.8.0-MariaDB" APP_ENCRYPTION_KEY=build-only BANKMODE_DIR=/run/bankmode \
+      HIBISCUS_DATABASE_URL="mysql://x:x@localhost/x?serverVersion=11.8.0-MariaDB" APP_ENCRYPTION_KEY=build-only BANKMODE_DIR=/run/bankmode BANKMODE_STATE_FILE=/run/bankmode-state/state \
       php bin/console asset-map:compile \
  && rm -rf var/cache var/log
 

@@ -9,16 +9,19 @@ namespace App\BankMode;
  *
  * Die Web-App läuft als www-data und darf nichts direkt steuern. Sie legt nur eine
  * Anfrage-Datei mit "gui" oder "server" ab; docker/bin/modectl (root) prüft und führt aus.
+ * Den Zustand schreibt modectl in ein eigenes Verzeichnis, in das www-data nicht schreiben darf.
  */
 final class BankModeService
 {
-    public function __construct(private readonly string $bankModeDir)
-    {
+    public function __construct(
+        private readonly string $bankModeDir,
+        private readonly string $bankModeStateFile,
+    ) {
     }
 
     public function current(): BankMode
     {
-        $file = $this->bankModeDir.'/state';
+        $file = $this->bankModeStateFile;
         if (!is_file($file) || !is_readable($file)) {
             return new BankMode(BankMode::UNKNOWN);
         }

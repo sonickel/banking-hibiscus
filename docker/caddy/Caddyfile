@@ -40,7 +40,7 @@ http://:8081 {
 		header Content-Security-Policy "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src 'self' ws: wss:; frame-ancestors 'self'; base-uri 'none'; form-action 'none'; object-src 'none'"
 		header Cache-Control "no-store"
 		uri strip_prefix /vnc
-		reverse_proxy 127.0.0.1:6080
+		reverse_proxy unix//run/vnc/websockify.sock
 	}
 
 	# Der Prüf-Endpunkt ist von außen nicht erreichbar.

@@ -83,12 +83,17 @@ docker compose exec banking supervisorctl status
 - Im Hibiscus-Server sind die SOAP-Schnittstelle (`hibiscus.soap`) und die XML-RPC-Dienste für
   Überweisungen, Lastschriften und Adressen entfernt. Übrig bleiben Konten und Umsätze.
 - Grenze: Im Hibiscus-Fenster (Einrichtung/TAN) sind die Überweisungs-Menüs von Hibiscus
-  sichtbar. Dort bitte nur Bankzugänge einrichten und Abrufe bestätigen.
+  sichtbar, denn das ist das Originalprogramm. Dort bitte nur Bankzugänge einrichten und Abrufe
+  bestätigen. Eine Überweisung bräuchte dort trotzdem immer eine TAN aus deiner App.
 
 ## Sicherheit
 
-- Port 8080 nur auf `127.0.0.1` (Standard). MariaDB, Hibiscus-XML-RPC (8090), x11vnc und
-  websockify lauschen nur im Container auf 127.0.0.1.
+- Port 8080 nur auf `127.0.0.1` (Standard). MariaDB und Hibiscus-XML-RPC (8090) lauschen nur
+  im Container auf 127.0.0.1. x11vnc und websockify haben keinen TCP-Port, nur Unix-Sockets
+  in `/run/vnc` (x11vnc nur für `hibiscus`, websockify zusätzlich für Caddy).
+- Die Web-App (www-data) kann Hibiscus nur über eine Anfrage-Datei umschalten; `modectl` (root)
+  akzeptiert nur `gui`/`server`, ignoriert Symlinks und schreibt den Zustand in ein Verzeichnis,
+  in das www-data nicht schreiben kann.
 - Login: Passwort (Argon2/bcrypt über Symfony), danach TOTP. Ohne eingerichtetes TOTP führt
   jede Seite zur Einrichtung. Höchstens 5 Fehlversuche je 15 Minuten für Passwort und Code.
 - Das TOTP-Geheimnis liegt mit libsodium verschlüsselt in der Datenbank, der Schlüssel nur in

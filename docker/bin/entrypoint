@@ -96,6 +96,7 @@ APP_ENCRYPTION_KEY='$(cat "$SECRETS/app_encryption_key")'
 DATABASE_URL='mysql://app:${PW_APP}@localhost/app?unix_socket=${SOCK}&${DBV}'
 HIBISCUS_DATABASE_URL='mysql://app_ro:${PW_RO}@localhost/hibiscus?unix_socket=${SOCK}&${DBV}'
 BANKMODE_DIR='/run/bankmode'
+BANKMODE_STATE_FILE='/run/bankmode-state/state'
 DEFAULT_URI='${PUBLIC_URL:-http://localhost:8080}'
 ENV
 chown root:www-data "$APP_ENV_FILE"; chmod 640 "$APP_ENV_FILE"
@@ -149,6 +150,9 @@ rm -f "$J/jameica.lock"
 
 # ---------------------------------------------------------------- Bank-Modus / Backup
 install -d -o root -g www-data -m 1770 /run/bankmode
+install -d -o root -g root -m 0755 /run/bankmode-state
+# Sockets für das Hibiscus-Fenster: x11vnc nur für hibiscus, websockify zusätzlich für Caddy.
+install -d -o hibiscus -g caddy -m 2750 /run/vnc
 install -d -o hibiscus -g hibiscus -m 0700 /run/hibiscus
 install -d -m 1777 /tmp/.X11-unix
 

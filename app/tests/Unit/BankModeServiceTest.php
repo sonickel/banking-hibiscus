@@ -30,23 +30,23 @@ final class BankModeServiceTest extends TestCase
 
     public function testUnknownWithoutStateFile(): void
     {
-        self::assertSame(BankMode::UNKNOWN, (new BankModeService($this->dir))->current()->mode);
+        self::assertSame(BankMode::UNKNOWN, (new BankModeService($this->dir, $this->dir.'/state'))->current()->mode);
     }
 
     public function testReadsStateAndIgnoresGarbage(): void
     {
         file_put_contents($this->dir.'/state', '{"mode":"gui","since":1765000000,"guiMaxSeconds":600}');
-        $mode = (new BankModeService($this->dir))->current();
+        $mode = (new BankModeService($this->dir, $this->dir.'/state'))->current();
         self::assertTrue($mode->isGui());
         self::assertSame(1765000600, $mode->guiEndsAt()?->getTimestamp());
 
         file_put_contents($this->dir.'/state', '{"mode":"rm -rf"}');
-        self::assertSame(BankMode::UNKNOWN, (new BankModeService($this->dir))->current()->mode);
+        self::assertSame(BankMode::UNKNOWN, (new BankModeService($this->dir, $this->dir.'/state'))->current()->mode);
     }
 
     public function testWritesOnlyTheRequestedMode(): void
     {
-        $service = new BankModeService($this->dir);
+        $service = new BankModeService($this->dir, $this->dir.'/state');
         $service->requestGui();
         self::assertSame('gui', file_get_contents($this->dir.'/request'));
         $service->requestServer();
