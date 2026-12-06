@@ -9,7 +9,10 @@ H="${HIBISCUS_HOME:-/opt/hibiscus-server}"
 SECRETS="$D/secrets"
 log() { echo "[entrypoint] $*"; }
 
-mkdir -p "$D/mysql" "$D/jameica/cfg" "$SECRETS" /run/mysqld /run/php /run/hibiscus /var/log/supervisor
+mkdir -p "$D/mysql" "$D/jameica/cfg" "$SECRETS" /run/mysqld /var/log/supervisor
+# Achtung umask 077: Verzeichnisse, die andere Benutzer brauchen, mit install -d und Rechten anlegen.
+install -d -o root -g root -m 0755 /run/php
+install -d -o hibiscus -g hibiscus -m 0700 /run/hibiscus
 chmod 700 "$SECRETS"
 
 # ---------------------------------------------------------------- Geheimnisse
@@ -89,7 +92,7 @@ fi
 
 # ---------------------------------------------------------------- Symfony
 APP_ENV_FILE=/etc/banking/app.env
-mkdir -p /etc/banking
+install -d -o root -g www-data -m 0750 /etc/banking
 SOCK=/run/mysqld/mysqld.sock
 DBV="serverVersion=11.8.0-MariaDB&charset=utf8mb4"
 cat >"$APP_ENV_FILE" <<ENV
@@ -157,7 +160,6 @@ install -d -o root -g www-data -m 1770 /run/bankmode
 install -d -o root -g root -m 0755 /run/bankmode-state
 # Sockets für das Hibiscus-Fenster: x11vnc nur für hibiscus, websockify zusätzlich für Caddy.
 install -d -o hibiscus -g caddy -m 2750 /run/vnc
-install -d -o hibiscus -g hibiscus -m 0700 /run/hibiscus
 install -d -m 1777 /tmp/.X11-unix
 
 if [ -n "${BACKUP_DIR_IN_CONTAINER:-}" ] && [ ! -s "${BACKUP_PASSPHRASE_FILE:-/run/secrets/backup_passphrase}" ]; then

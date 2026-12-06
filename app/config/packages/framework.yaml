@@ -5,6 +5,9 @@ framework:
     session:
         isolate_attributes: true
         name: BANKSESS
+        # Eigene Ablage im App-Verzeichnis (php-fpm darf wegen open_basedir nur dort schreiben)
+        handler_id: session.handler.native_file
+        save_path: '%kernel.project_dir%/var/sessions'
         cookie_secure: auto
         cookie_httponly: true
         cookie_samesite: strict
