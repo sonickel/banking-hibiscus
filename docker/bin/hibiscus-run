@@ -24,7 +24,10 @@ ARGS=(-f "$WORKDIR" -w /run/hibiscus/master.pw)
 case "$MODE" in
   server)
     cd "$H"
-    exec java "${JAVA_OPTS[@]}" -jar jameica-linux64.jar -d -n "${ARGS[@]}"
+    # stdin leer: Fragt hbci4java im Server doch einmal auf der Konsole nach (z. B. Passwort einer
+    # Bankzugangs-Datei, die nicht der Server selbst angelegt hat), bricht der Vorgang mit Fehler ab,
+    # statt den ganzen Server beim Start für immer anzuhalten.
+    exec java "${JAVA_OPTS[@]}" -jar jameica-linux64.jar -d -n "${ARGS[@]}" </dev/null
     ;;
   gui)
     # Nur das Plugin "hibiscus", ohne Payment Server (siehe Dockerfile, /opt/hibiscus-gui).
