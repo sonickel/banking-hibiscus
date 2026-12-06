@@ -37,7 +37,9 @@ http://:8081 {
 			uri /_intern/vnc-auth
 			header_up Host {upstream_hostport}
 		}
-		header Content-Security-Policy "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src 'self' ws: wss:; frame-ancestors 'self'; base-uri 'none'; form-action 'none'; object-src 'none'"
+		# Das Hash erlaubt genau das eine Inline-Skript in vnc.html des Debian-Pakets novnc (trixie).
+		# Bei einem anderen novnc-Stand zeigt die Browser-Konsole das neue Hash an.
+		header Content-Security-Policy "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self' 'sha256-/9PPJp0RDtPobChVxkPiMU+aOqJaic/KxxORSdYVFHE='; connect-src 'self' ws: wss:; frame-ancestors 'self'; base-uri 'none'; form-action 'none'; object-src 'none'"
 		header Cache-Control "no-store"
 		uri strip_prefix /vnc
 		reverse_proxy unix//run/vnc/websockify.sock
