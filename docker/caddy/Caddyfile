@@ -45,6 +45,24 @@ http://:8081 {
 		reverse_proxy unix//run/vnc/websockify.sock
 	}
 
+	# Verwaltungsseiten des Payment Servers (nur im Hintergrund-Modus vorhanden), z. B. um die PIN für den
+	# automatischen Abruf zu hinterlegen. Nur mit vollständigem Login. Freigegeben sind ausschließlich
+	# /hibiscus/* und die dafür nötigen CSS/JS-Dateien, NICHT die übrige Jameica-Verwaltung, XML-RPC oder SOAP.
+	# Das Master-Passwort setzt Caddy selbst (Datei schreibt der entrypoint), der Browser sieht es nie.
+	@hibiscusadmin path /hibiscus/* /webadmin/css/* /webadmin/js/*
+	handle @hibiscusadmin {
+		forward_auth 127.0.0.1:8081 {
+			uri /_intern/admin-auth
+			header_up Host {upstream_hostport}
+		}
+		header Content-Security-Policy "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'; object-src 'none'"
+		header Cache-Control "no-store"
+		reverse_proxy 127.0.0.1:8090 {
+			header_up -Cookie
+			import /etc/caddy/hibiscus-auth.caddy
+		}
+	}
+
 	# Der Prüf-Endpunkt ist von außen nicht erreichbar.
 	handle /_intern/* {
 		respond 404

@@ -49,5 +49,10 @@
             <button class="btn btn-primary" type="submit" {{ mode.mode != 'server' ? 'disabled' }}>{{ ui.icon('key') }} Bankzugang freigeben</button>
         </form>
     </section>
+    <section class="card">
+        <h2>PIN für den automatischen Abruf</h2>
+        <p class="muted">Der Hintergrund-Dienst hat ein eigenes Wallet. Damit er alle paar Stunden selbst abrufen kann, trägst du die PIN dort einmal pro Bankzugang ein (unter „Bank-Zugänge“, PIN/TAN-Konfiguration bearbeiten). Die Seite gehört zu Hibiscus und ist nur mit deinem Login erreichbar.</p>
+        <p class="actions-row"><a class="btn" href="/hibiscus/passports.html" target="_blank" rel="noopener" {{ mode.mode != 'server' ? 'aria-disabled="true"' }}>Hibiscus-Verwaltung öffnen</a></p>
+    </section>
 {% endif %}
 {% endblock %}

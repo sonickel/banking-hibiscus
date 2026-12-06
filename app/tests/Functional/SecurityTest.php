@@ -85,6 +85,16 @@ final class SecurityTest extends WebTestCase
         self::assertResponseStatusCodeSame(204);
     }
 
+    public function testAdminAuthNeedsFullLogin(): void
+    {
+        $this->client->request('GET', '/_intern/admin-auth');
+        self::assertResponseStatusCodeSame(401);
+
+        $this->client->loginUser($this->createUser(true));
+        $this->client->request('GET', '/_intern/admin-auth');
+        self::assertResponseStatusCodeSame(204);
+    }
+
     public function testBankAccessButtonNeedsCsrf(): void
     {
         $this->client->loginUser($this->createUser(true));

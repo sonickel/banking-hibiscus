@@ -45,6 +45,13 @@ install -o hibiscus -g hibiscus -m 0400 "$MASTER_SRC" /run/hibiscus/master.pw
 # Ein abschließender Zeilenumbruch würde Teil des Passworts.
 sed -i -z 's/\n$//' /run/hibiscus/master.pw
 
+# Caddy meldet sich damit an der Hibiscus-Verwaltung (127.0.0.1:8090, Basic Auth mit Master-Passwort) an.
+umask 027
+printf 'header_up Authorization "Basic %s"\n' "$(printf 'admin:%s' "$(cat /run/hibiscus/master.pw)" | base64 -w0)" > /etc/caddy/hibiscus-auth.caddy
+umask 077
+chown root:caddy /etc/caddy/hibiscus-auth.caddy
+chmod 0640 /etc/caddy/hibiscus-auth.caddy
+
 # ---------------------------------------------------------------- MariaDB
 chown -R mysql:mysql "$D/mysql" /run/mysqld
 chmod 750 "$D/mysql"

@@ -59,8 +59,7 @@ final class BankAccessController extends AbstractController
     #[Route('/_intern/vnc-auth', name: 'app_vnc_auth', methods: ['GET'])]
     public function vncAuth(BankModeService $bankMode): Response
     {
-        $user = $this->getUser();
-        if (!$user instanceof User || !$this->isGranted('IS_AUTHENTICATED_FULLY') || !$this->isGranted('ROLE_USER') || !$user->hasTotpEnabled()) {
+        if (!$this->isFullyLoggedIn()) {
             return new Response('', Response::HTTP_UNAUTHORIZED, ['Cache-Control' => 'no-store']);
         }
         if (!$bankMode->current()->isGui()) {
@@ -68,6 +67,28 @@ final class BankAccessController extends AbstractController
         }
 
         return new Response('', Response::HTTP_NO_CONTENT, ['Cache-Control' => 'no-store']);
+    }
+
+    /**
+     * Prüf-Endpunkt für die Verwaltungsseiten des Payment Servers (/hibiscus/*), z. B. um die PIN
+     * für den automatischen Abruf zu hinterlegen. Nur mit vollständigem Login (Passwort + 2FA).
+     */
+    #[Route('/_intern/admin-auth', name: 'app_admin_auth', methods: ['GET'])]
+    public function adminAuth(): Response
+    {
+        $status = $this->isFullyLoggedIn() ? Response::HTTP_NO_CONTENT : Response::HTTP_UNAUTHORIZED;
+
+        return new Response('', $status, ['Cache-Control' => 'no-store']);
+    }
+
+    private function isFullyLoggedIn(): bool
+    {
+        $user = $this->getUser();
+
+        return $user instanceof User
+            && $this->isGranted('IS_AUTHENTICATED_FULLY')
+            && $this->isGranted('ROLE_USER')
+            && $user->hasTotpEnabled();
     }
 
     private function assertCsrf(Request $request, string $id): void

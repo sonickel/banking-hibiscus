@@ -32,6 +32,12 @@ Hintergrund-Dienst mit denselben Daten. Ein zweites Hibiscus auf dem PC ist nich
 Das Fenster schließt sich spätestens nach `BANK_GUI_MAX_MINUTES` (Standard 30) und auch,
 wenn du Hibiscus im Fenster beendest.
 
+Im Fenster läuft nur das Plugin `hibiscus` (ohne Payment Server), damit Hibiscus BLZ, PIN und
+TAN abfragen kann. Der Hintergrund-Dienst hat ein **eigenes PIN-Wallet**: Damit er selbst
+abrufen kann, trägst du die PIN einmal pro Bankzugang unter **Bankzugang → Hibiscus-Verwaltung
+öffnen** ein (Seite `/hibiscus/passports.html` des Payment Servers, nur mit Login + 2FA
+erreichbar; Caddy meldet sich dort mit dem Master-Passwort an).
+
 ## Starten (lokal, Docker oder Kiri)
 
 Voraussetzungen: Docker Compose oder Kiri, `curl`, `unzip`.
