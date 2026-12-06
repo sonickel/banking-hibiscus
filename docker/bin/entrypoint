@@ -152,13 +152,15 @@ database.driver.mysql.username=hibiscus
 database.driver.mysql.password=${PW_HIB}
 PROPS
 # Payment-Server: Abruf-Intervall (Banken erlauben ohne TAN höchstens 4 automatische Abrufe pro Tag)
-# und pushTAN "decoupled" auch im Server-Betrieb versuchen.
+# pushTAN "decoupled": der Server wartet selbst (tan.decoupled.wait.seconds) auf die Freigabe in der
+# Banking-App und fragt dann nach. "tanhandler=true" würde stattdessen den TAN-Handler (Konsole) fragen.
 P="$J/cfg/de.willuhn.jameica.hbci.payment.Plugin.properties"
 touch "$P"
 setprop "$P" scheduler.interval.minutes "${HIBISCUS_SYNC_MINUTES:-360}"
 setprop "$P" scheduler.exclude.from "${HIBISCUS_SYNC_EXCLUDE_FROM:-0}"
 setprop "$P" scheduler.exclude.to "${HIBISCUS_SYNC_EXCLUDE_TO:-6}"
-setprop "$P" tan.decoupled.tanhandler true
+setprop "$P" tan.decoupled.tanhandler false
+setprop "$P" tan.decoupled.wait.seconds "${HIBISCUS_PUSHTAN_WAIT:-60}"
 chown -R hibiscus:hibiscus "$J"; chmod 700 "$J"
 rm -f "$J/jameica.lock"
 
