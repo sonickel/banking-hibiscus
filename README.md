@@ -1,0 +1,126 @@
+# Banking (nur lesend)
+
+Selbst gehosteter Ersatz für WISO Mein Geld: Kontostände und Umsätze von Sparkasse und MLP
+(später PayPal per CSV) in einer eigenen Web-App, die sich als Programm installieren lässt.
+
+**Die App kann keine Zahlungen ausführen.** Sie liest nur. Siehe [Nur lesend](#nur-lesend).
+
+## Aufbau
+
+Ein Container, eine Datenbank:
+
+| Prozess | Aufgabe |
+| --- | --- |
+| Hibiscus Payment Server (Java) | ruft Umsätze per FinTS ab, 4x am Tag, schreibt ins Schema `hibiscus` |
+| MariaDB | ein Server, zwei Schemas: `hibiscus` und `app` |
+| PHP-FPM + Symfony 8.2 | Web-App (Login mit Passwort + Zwei-Faktor, Übersicht, Umsatzsuche) |
+| Caddy | Webserver auf Port 8080, setzt Sicherheits-Header, schützt das Hibiscus-Fenster |
+| modectl | schaltet Hibiscus zwischen Hintergrund und Fenster um |
+| backup | täglich verschlüsseltes Backup nach `BACKUP_DIR` |
+| Xvfb, x11vnc, noVNC | nur während "Bankzugang freigeben": Hibiscus mit Fenster im Browser |
+
+Hibiscus bringt die registrierte FinTS-Produkt-ID mit, eine eigene Registrierung ist nicht nötig.
+
+### Bankzugang nur einmal einrichten
+
+Hibiscus als Server und Hibiscus mit Fenster sind dasselbe Programm mit demselben
+Arbeitsverzeichnis (Bankzugänge, Konten, verschlüsseltes PIN-Wallet). In der Web-App startet
+**Bankzugang → Bankzugang freigeben** Hibiscus mit Fenster und zeigt es hinter dem Login im
+Browser. Dort richtest du Sparkasse und MLP einmal ein. **Fertig** startet wieder den
+Hintergrund-Dienst mit denselben Daten. Ein zweites Hibiscus auf dem PC ist nicht nötig.
+
+Das Fenster schließt sich spätestens nach `BANK_GUI_MAX_MINUTES` (Standard 30) und auch,
+wenn du Hibiscus im Fenster beendest.
+
+## Starten (lokal, Docker oder Kiri)
+
+Voraussetzungen: Docker Compose oder Kiri, `curl`, `unzip`.
+
+```bash
+git clone git@github.com:sonickel/banking-hibiscus.git
+cd banking-hibiscus
+cp .env.example .env            # Pfade prüfen, v. a. BACKUP_DIR und BACKUP_UID/GID (id -u, id -g)
+scripts/hibiscus-download.sh    # lädt hibiscus-server-<version>.zip von willuhn.de, trägt SHA-256 in .env ein
+scripts/create-secrets.sh       # Master-Passwort (Hibiscus-Wallet) und Backup-Passwort
+docker compose up -d --build    # mit Kiri: dieselben Befehle im Kiri-Kontext
+docker compose logs -f          # warten, bis "Modus: server" erscheint
+docker compose exec banking console app:user:create andreas
+```
+
+Danach <http://localhost:8080> öffnen, anmelden und die Zwei-Faktor-App einrichten
+(QR-Code mit Aegis, 2FAS o. Ä. scannen). In Chrome/Chromium/Edge über das Menü
+**App installieren** wählen, dann startet Banking wie ein normales Programm.
+
+Beide Passwörter aus `secrets/` gehören in deinen Passwort-Manager. Ohne das Master-Passwort
+lässt sich das Hibiscus-Wallet nicht öffnen, ohne das Backup-Passwort kein Backup.
+
+### Daten und Backups
+
+| Einstellung in `.env` | Inhalt |
+| --- | --- |
+| `DATA_DIR` | Live-Daten: MariaDB, Hibiscus-Arbeitsverzeichnis, interne Schlüssel. Standard: Docker-Volume `banking-data`. **Nicht** in einen Sync-Ordner legen. |
+| `BACKUP_DIR` | tägliches Backup `banking-JJJJMMTT-HHMMSS.tar.gpg` (AES-256), die letzten 14 bleiben. Sicher für OpenCloud: die Datei entsteht als `.part` und wird erst fertig umbenannt. |
+
+Backup sofort erstellen: `docker compose exec banking backup now`
+
+Backup entschlüsseln: `gpg -d banking-....tar.gpg | tar -x` (fragt nach dem Backup-Passwort).
+
+### Nützliche Befehle
+
+```bash
+docker compose exec banking console app:user:create andreas   # Passwort neu setzen
+docker compose exec banking console app:user:reset-2fa andreas # neues Handy
+docker stats banking                                           # RAM-Verbrauch
+docker compose exec banking supervisorctl status
+```
+
+## Nur lesend
+
+- Die Web-App hat keine Zahlungsfunktionen. Ein Test prüft, dass keine Route mit
+  Überweisung/Lastschrift/Zahlung existiert.
+- Symfony liest die Bankdaten mit dem Datenbank-Benutzer `app_ro`, der nur `SELECT` auf
+  `hibiscus` hat. Schreiben kann die App nur in ihr eigenes Schema `app`.
+- Im Hibiscus-Server sind die SOAP-Schnittstelle (`hibiscus.soap`) und die XML-RPC-Dienste für
+  Überweisungen, Lastschriften und Adressen entfernt. Übrig bleiben Konten und Umsätze.
+- Grenze: Im Hibiscus-Fenster (Einrichtung/TAN) sind die Überweisungs-Menüs von Hibiscus
+  sichtbar. Dort bitte nur Bankzugänge einrichten und Abrufe bestätigen.
+
+## Sicherheit
+
+- Port 8080 nur auf `127.0.0.1` (Standard). MariaDB, Hibiscus-XML-RPC (8090), x11vnc und
+  websockify lauschen nur im Container auf 127.0.0.1.
+- Login: Passwort (Argon2/bcrypt über Symfony), danach TOTP. Ohne eingerichtetes TOTP führt
+  jede Seite zur Einrichtung. Höchstens 5 Fehlversuche je 15 Minuten für Passwort und Code.
+- Das TOTP-Geheimnis liegt mit libsodium verschlüsselt in der Datenbank, der Schlüssel nur in
+  `DATA_DIR/secrets`.
+- Das Hibiscus-Fenster (`/vnc/*`) prüft Caddy bei jeder Anfrage über die App: angemeldet,
+  Zwei-Faktor erledigt, und Hibiscus gerade im Fenster-Modus. Sonst 401/403.
+- Sitzungscookie `HttpOnly`, `SameSite=Strict`, Ablauf nach 30 Minuten ohne Aktivität.
+- Content-Security-Policy ohne Inline-Skripte, keine externen Quellen.
+- Der Service Worker speichert nur Design-Dateien, nie Seiten mit Bankdaten.
+- Die Bank-PIN sieht die Web-App nie. Sie liegt im Hibiscus-Wallet, verschlüsselt mit dem
+  Master-Passwort aus `secrets/jameica_master`.
+- Datenbank-Passwörter und App-Schlüssel erzeugt der Container beim ersten Start selbst.
+
+### Zugriff aus dem Netz (später, Proxmox)
+
+Für den Zugriff von anderen Geräten `BIND_ADDRESS` nicht einfach auf `0.0.0.0` setzen, sondern
+HTTPS davorschalten (z. B. Tailscale/WireGuard oder einen Reverse Proxy mit Zertifikat). Eine
+installierbare Web-App braucht außerhalb von `localhost` ohnehin HTTPS.
+
+## Entwicklung
+
+```bash
+cd app
+composer install
+# MariaDB mit Schemas app, app_test, hibiscus und Benutzern app / app_ro (siehe docker/bin/entrypoint)
+php bin/phpunit
+```
+
+## Offen / nächste Schritte
+
+1. Auf dem eigenen Rechner prüfen: Server- und Fenster-Modus teilen sich die Daten, pushTAN bei
+   Sparkasse und MLP, RAM messen (`docker stats`).
+2. Abruf auf Knopfdruck aus der Web-App (XML-RPC, nur `konto`/`umsatz`).
+3. PayPal-CSV-Import und Abgleich mit den PayPal-Lastschriften.
+4. Kategorien, Regeln, Auswertungen.

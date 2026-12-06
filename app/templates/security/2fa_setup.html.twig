@@ -1,0 +1,33 @@
+{% extends 'base.html.twig' %}
+{% import '_icons.html.twig' as ui %}
+{% block title %}Zwei-Faktor einrichten{% endblock %}
+{% block body_class %}auth{% endblock %}
+
+{% block body %}
+<main class="auth-card auth-card-wide">
+    <div class="auth-brand">{{ ui.icon('shield') }}<span>Einmalige Einrichtung</span></div>
+    <h1>Zwei-Faktor-Anmeldung einrichten</h1>
+    <p class="muted">Scanne den Code mit einer Authenticator-App (z.&nbsp;B. Aegis, 2FAS, Google Authenticator) und gib danach den angezeigten 6-stelligen Code ein.</p>
+
+    {% if error %}<div class="flash flash-error" role="alert">{{ error }}</div>{% endif %}
+
+    <div class="totp-setup">
+        <div class="qr" aria-label="QR-Code für die Authenticator-App">{{ qr_svg|raw }}</div>
+        <div class="stack">
+            <div>
+                <span class="label">Manuell eingeben</span>
+                <code class="secret">{{ secret }}</code>
+            </div>
+            <form method="post" class="stack">
+                <label class="field">
+                    <span>Code aus der App</span>
+                    <input class="code-input" type="text" name="code" autocomplete="one-time-code" inputmode="numeric" pattern="[0-9 ]{6,7}" maxlength="7" required autofocus>
+                </label>
+                <input type="hidden" name="_csrf_token" value="{{ csrf_token('totp_setup') }}">
+                <button class="btn btn-primary btn-block" type="submit">Bestätigen</button>
+            </form>
+        </div>
+    </div>
+    <p class="auth-foot"><a href="{{ path('app_logout') }}">Abmelden</a></p>
+</main>
+{% endblock %}

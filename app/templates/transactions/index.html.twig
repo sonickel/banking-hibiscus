@@ -1,0 +1,55 @@
+{% extends 'layout.html.twig' %}
+{% import '_icons.html.twig' as ui %}
+{% block title %}Umsätze{% endblock %}
+{% block heading %}Umsätze{% endblock %}
+{% block subheading %}<p class="muted">{{ result.total|number_format(0, ',', '.') }} Treffer</p>{% endblock %}
+
+{% block content %}
+<form class="filters card" method="get" role="search">
+    <label class="field field-search">
+        <span class="sr-only">Suche</span>
+        {{ ui.icon('search') }}
+        <input type="search" name="q" value="{{ query.search }}" placeholder="Name, Verwendungszweck, IBAN …" maxlength="100">
+    </label>
+    <label class="field">
+        <span>Konto</span>
+        <select name="konto">
+            <option value="">Alle Konten</option>
+            {% for a in accounts %}
+                <option value="{{ a.id }}" {{ query.accountId == a.id ? 'selected' }}>{{ a.bezeichnung ?: a.name }}</option>
+            {% endfor %}
+        </select>
+    </label>
+    <label class="field"><span>Von</span><input type="date" name="von" value="{{ query.from ? query.from|date('Y-m-d') }}"></label>
+    <label class="field"><span>Bis</span><input type="date" name="bis" value="{{ query.to ? query.to|date('Y-m-d') }}"></label>
+    <label class="field">
+        <span>Richtung</span>
+        <select name="richtung">
+            <option value="">Alle</option>
+            <option value="in" {{ query.direction == 'in' ? 'selected' }}>Eingänge</option>
+            <option value="out" {{ query.direction == 'out' ? 'selected' }}>Ausgänge</option>
+        </select>
+    </label>
+    <div class="filter-actions">
+        <button class="btn btn-primary" type="submit">Suchen</button>
+        <a class="btn btn-ghost" href="{{ path('app_transactions') }}">Zurücksetzen</a>
+    </div>
+</form>
+
+<section class="card">
+    {% include 'transactions/_list.html.twig' with {items: result.items} %}
+
+    {% if result.pages > 1 %}
+        {% set params = app.request.query.all|filter((v, k) => k != 'seite') %}
+        <nav class="pager" aria-label="Seiten">
+            {% if result.page > 1 %}
+                <a class="btn btn-ghost" href="{{ path('app_transactions', params|merge({seite: result.page - 1})) }}">← Neuer</a>
+            {% else %}<span></span>{% endif %}
+            <span class="muted">Seite {{ result.page }} von {{ result.pages }}</span>
+            {% if result.page < result.pages %}
+                <a class="btn btn-ghost" href="{{ path('app_transactions', params|merge({seite: result.page + 1})) }}">Älter →</a>
+            {% else %}<span></span>{% endif %}
+        </nav>
+    {% endif %}
+</section>
+{% endblock %}

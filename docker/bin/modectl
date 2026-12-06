@@ -1,0 +1,61 @@
+#!/bin/bash
+# Schaltet Hibiscus zwischen Server-Betrieb und Fenster-Betrieb (für Einrichtung/TAN) um.
+# Läuft als root unter supervisord. Die Web-App (www-data) darf nur eine Anfrage-Datei
+# mit "gui" oder "server" ablegen; alles andere wird ignoriert.
+set -uo pipefail
+DIR=/run/bankmode
+REQ="$DIR/request"
+STATE="$DIR/state"
+GUI_MAX=$(( ${BANK_GUI_MAX_MINUTES:-30} * 60 ))
+SUP=(supervisorctl -c /etc/supervisor/supervisord.conf)
+
+mode=""; since=0
+set_state() {
+  mode="$1"; since=$(date +%s)
+  printf '{"mode":"%s","since":%d,"guiMaxSeconds":%d}\n' "$mode" "$since" "$GUI_MAX" >"$STATE.tmp"
+  chmod 644 "$STATE.tmp"; mv -f "$STATE.tmp" "$STATE"
+  echo "[modectl] Modus: $mode"
+}
+is_running() { "${SUP[@]}" status "$1" 2>/dev/null | grep -qE 'RUNNING|STARTING'; }
+
+to_server() {
+  set_state switching
+  "${SUP[@]}" stop bankgui:* >/dev/null 2>&1
+  "${SUP[@]}" start hibiscus-server >/dev/null 2>&1
+  set_state server
+}
+to_gui() {
+  set_state switching
+  "${SUP[@]}" stop hibiscus-server >/dev/null 2>&1
+  # Hibiscus muss wirklich beendet sein, bevor dieselben Daten im Fenster geöffnet werden.
+  for i in $(seq 1 60); do is_running hibiscus-server || break; sleep 1; done
+  "${SUP[@]}" start bankgui:xvfb bankgui:openbox bankgui:x11vnc bankgui:websockify >/dev/null 2>&1
+  "${SUP[@]}" start bankgui:hibiscus-gui >/dev/null 2>&1
+  set_state gui
+}
+
+# Warten, bis supervisord antwortet, dann im Server-Betrieb starten.
+for i in $(seq 1 30); do "${SUP[@]}" status >/dev/null 2>&1 && break; sleep 1; done
+rm -f "$REQ"
+to_server
+
+while true; do
+  sleep 2
+  if [ -f "$REQ" ]; then
+    req=$(head -c 16 "$REQ" 2>/dev/null | tr -dc 'a-z')
+    rm -f "$REQ"
+    case "$req" in
+      gui)    [ "$mode" = "server" ] && to_gui ;;
+      server) [ "$mode" = "gui" ] && to_server ;;
+      *)      echo "[modectl] ungültige Anfrage ignoriert" ;;
+    esac
+  fi
+  if [ "$mode" = "gui" ]; then
+    # Hibiscus-Fenster wurde geschlossen oder die Zeit ist abgelaufen -> zurück in den Server-Betrieb.
+    if ! is_running bankgui:hibiscus-gui; then
+      echo "[modectl] Hibiscus-Fenster beendet"; to_server
+    elif [ $(( $(date +%s) - since )) -ge "$GUI_MAX" ]; then
+      echo "[modectl] Zeitlimit erreicht"; to_server
+    fi
+  fi
+done

@@ -1,0 +1,41 @@
+{% extends 'base.html.twig' %}
+{% import '_icons.html.twig' as ui %}
+{% set route = app.request.attributes.get('_route') %}
+
+{% block body %}
+<div class="shell">
+    <aside class="sidebar">
+        <a class="brand" href="{{ path('app_dashboard') }}">
+            <span class="brand-mark">{{ ui.icon('bank') }}</span>
+            <span class="brand-name">Banking</span>
+        </a>
+        <nav class="nav" aria-label="Hauptnavigation">
+            <a href="{{ path('app_dashboard') }}" class="{{ route == 'app_dashboard' ? 'active' }}">{{ ui.icon('home') }}<span>Übersicht</span></a>
+            <a href="{{ path('app_transactions') }}" class="{{ route == 'app_transactions' ? 'active' }}">{{ ui.icon('list') }}<span>Umsätze</span></a>
+            <a href="{{ path('app_bank_access') }}" class="{{ route starts with 'app_bank_access' ? 'active' }}">{{ ui.icon('key') }}<span>Bankzugang</span></a>
+        </nav>
+        <div class="sidebar-foot">
+            <span class="readonly-badge" title="Diese App kann keine Zahlungen ausführen">{{ ui.icon('shield') }} nur lesend</span>
+            <a class="logout" href="{{ path('app_logout') }}">{{ ui.icon('logout') }}<span>Abmelden</span></a>
+        </div>
+    </aside>
+
+    <main class="main">
+        <header class="page-head">
+            <div>
+                <h1>{% block heading %}{% endblock %}</h1>
+                {% block subheading %}{% endblock %}
+            </div>
+            <div class="page-actions">{% block actions %}{% endblock %}</div>
+        </header>
+
+        {% for type, messages in app.flashes %}
+            {% for message in messages %}
+                <div class="flash flash-{{ type }}" role="status">{{ message }}</div>
+            {% endfor %}
+        {% endfor %}
+
+        {% block content %}{% endblock %}
+    </main>
+</div>
+{% endblock %}

@@ -1,0 +1,71 @@
+{% extends 'layout.html.twig' %}
+{% import '_money.html.twig' as m %}
+{% import '_icons.html.twig' as ui %}
+{% block title %}Übersicht{% endblock %}
+{% block heading %}Übersicht{% endblock %}
+{% block subheading %}<p class="muted">Stand {{ 'now'|date('d.m.Y, H:i') }} Uhr</p>{% endblock %}
+
+{% block content %}
+{% if mode.isGui %}
+    <a class="banner" href="{{ path('app_bank_access') }}">{{ ui.icon('key') }} Hibiscus ist gerade im Fenster-Modus geöffnet. Automatischer Abruf pausiert.</a>
+{% endif %}
+
+<section class="kpis">
+    <div class="kpi kpi-hero">
+        <span class="kpi-label">Gesamtsaldo</span>
+        <span class="kpi-value">{{ m.amount(total) }}</span>
+        <span class="kpi-sub">{{ accounts|length }} {{ accounts|length == 1 ? 'Konto' : 'Konten' }}</span>
+    </div>
+    <div class="kpi">
+        <span class="kpi-label">{{ ui.icon('arrowin') }} Eingänge {{ month_label }}</span>
+        <span class="kpi-value">{{ m.amount(month.income, 'EUR', true) }}</span>
+    </div>
+    <div class="kpi">
+        <span class="kpi-label">{{ ui.icon('arrowout') }} Ausgänge</span>
+        <span class="kpi-value">{{ m.amount(month.expense) }}</span>
+        <span class="kpi-sub">{{ month.count }} Buchungen diesen Monat</span>
+    </div>
+</section>
+
+<section class="card">
+    <header class="card-head"><h2>Konten</h2></header>
+    {% if accounts is empty %}
+        <div class="empty">
+            <p><strong>Noch keine Konten.</strong></p>
+            <p class="muted">Richte unter <a href="{{ path('app_bank_access') }}">Bankzugang</a> einmalig Sparkasse und MLP in Hibiscus ein.</p>
+        </div>
+    {% else %}
+        <ul class="accounts">
+            {% for a in accounts %}
+                {% set s = sync[a.id] ?? null %}
+                <li class="account">
+                    <a href="{{ path('app_transactions', {konto: a.id}) }}">
+                        <div class="account-main">
+                            <span class="account-name">{{ a.bezeichnung ?: a.name }}</span>
+                            <span class="account-iban">{{ a.iban ?: (a.kontonummer ~ ' · BLZ ' ~ a.blz) }}</span>
+                        </div>
+                        <div class="account-side">
+                            {{ m.amount(a.saldo, a.waehrung) }}
+                            {% if s %}
+                                <span class="sync {{ s.ok ? 'ok' : 'err' }}" title="{{ s.kommentar }}">
+                                    {{ s.ok ? 'abgerufen' : 'Fehler' }} {{ s.datum|date('d.m. H:i') }}
+                                </span>
+                            {% elseif a.saldo_datum %}
+                                <span class="sync">Saldo vom {{ a.saldo_datum|date('d.m.Y') }}</span>
+                            {% endif %}
+                        </div>
+                    </a>
+                </li>
+            {% endfor %}
+        </ul>
+    {% endif %}
+</section>
+
+<section class="card">
+    <header class="card-head">
+        <h2>Letzte Umsätze</h2>
+        <a class="link" href="{{ path('app_transactions') }}">Alle anzeigen</a>
+    </header>
+    {% include 'transactions/_list.html.twig' with {items: latest} %}
+</section>
+{% endblock %}

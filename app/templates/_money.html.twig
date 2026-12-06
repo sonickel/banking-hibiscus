@@ -1,0 +1,10 @@
+{% macro amount(value, currency = 'EUR', signed = false) %}
+{%- set v = value is null ? 0 : value -%}
+<span class="amount {{ v < 0 ? 'neg' : (v > 0 and signed ? 'pos') }}">{{ signed and v > 0 ? '+' }}{{ v|number_format(2, ',', '.') }}&nbsp;{{ currency == 'EUR' ? '€' : currency }}</span>
+{%- endmacro %}
+
+{% macro purpose(row) %}
+{%- set parts = [row.zweck, row.zweck2, row.zweck3]|filter(p => p is not empty) -%}
+{%- set text = parts|join(' ') -%}
+{{ text|length > 160 ? text|slice(0, 159) ~ '…' : text }}
+{%- endmacro %}

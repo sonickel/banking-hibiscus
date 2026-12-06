@@ -1,0 +1,19 @@
+# yaml-language-server: $schema=../schema.json
+framework:
+    secret: '%env(APP_SECRET)%'
+
+    session:
+        isolate_attributes: true
+        name: BANKSESS
+        cookie_secure: auto
+        cookie_httponly: true
+        cookie_samesite: strict
+        # Sitzung endet nach 30 Minuten ohne Aktivität
+        gc_maxlifetime: 1800
+        cookie_lifetime: 0
+
+when@test:
+    framework:
+        test: true
+        session:
+            storage_factory_id: session.storage.factory.mock_file

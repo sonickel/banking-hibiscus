@@ -1,0 +1,160 @@
+#!/bin/bash
+# Bereitet beim Container-Start alles vor (läuft als root) und übergibt dann an supervisord.
+# Idempotent: kann bei jedem Start laufen.
+set -euo pipefail
+umask 077
+
+D="${DATA_DIR:-/data}"
+H="${HIBISCUS_HOME:-/opt/hibiscus-server}"
+SECRETS="$D/secrets"
+log() { echo "[entrypoint] $*"; }
+
+mkdir -p "$D/mysql" "$D/jameica/cfg" "$SECRETS" /run/mysqld /run/php /run/hibiscus /var/log/supervisor
+chmod 700 "$SECRETS"
+
+# ---------------------------------------------------------------- Geheimnisse
+gen_secret() { # zufällige, URL-sichere Zeichenkette (nur [A-Za-z0-9])
+  local f="$SECRETS/$1"
+  if [ ! -s "$f" ]; then
+    tr -dc 'A-Za-z0-9' </dev/urandom | head -c "${2:-40}" >"$f"
+  fi
+  chmod 600 "$f"
+}
+gen_secret db_hibiscus
+gen_secret db_app
+gen_secret db_app_ro
+gen_secret app_secret 64
+if [ ! -s "$SECRETS/app_encryption_key" ]; then
+  head -c 32 /dev/urandom | base64 -w0 >"$SECRETS/app_encryption_key"
+fi
+chmod 600 "$SECRETS/app_encryption_key"
+
+# Master-Passwort für das Jameica-Wallet: kommt als Secret-Datei von außen, nie aus dem Repo.
+MASTER_SRC="${JAMEICA_MASTER_PASSWORD_FILE:-/run/secrets/jameica_master}"
+if [ ! -s "$MASTER_SRC" ]; then
+  log "FEHLER: Master-Passwort-Datei $MASTER_SRC fehlt oder ist leer (siehe README, secrets/jameica_master)."
+  exit 1
+fi
+install -o hibiscus -g hibiscus -m 0400 "$MASTER_SRC" /run/hibiscus/master.pw
+# Ein abschließender Zeilenumbruch würde Teil des Passworts.
+sed -i -z 's/\n$//' /run/hibiscus/master.pw
+
+# ---------------------------------------------------------------- MariaDB
+chown -R mysql:mysql "$D/mysql" /run/mysqld
+chmod 750 "$D/mysql"
+if [ ! -d "$D/mysql/mysql" ]; then
+  log "MariaDB wird initialisiert"
+  mariadb-install-db --user=mysql --datadir="$D/mysql" --auth-root-authentication-method=socket \
+    --skip-test-db >/dev/null
+fi
+
+log "MariaDB kurz ohne Netzwerk starten (Benutzer und Schemas prüfen)"
+mariadbd --user=mysql --datadir="$D/mysql" --skip-networking --socket=/run/mysqld/mysqld.sock &
+DBPID=$!
+for i in $(seq 1 60); do
+  mariadb-admin --socket=/run/mysqld/mysqld.sock ping >/dev/null 2>&1 && break
+  sleep 1
+done
+
+PW_HIB=$(cat "$SECRETS/db_hibiscus"); PW_APP=$(cat "$SECRETS/db_app"); PW_RO=$(cat "$SECRETS/db_app_ro")
+mariadb --socket=/run/mysqld/mysqld.sock <<SQL
+CREATE DATABASE IF NOT EXISTS hibiscus CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+CREATE DATABASE IF NOT EXISTS app      CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+-- Hibiscus (Java) spricht TCP auf 127.0.0.1
+CREATE USER IF NOT EXISTS 'hibiscus'@'127.0.0.1';
+ALTER USER 'hibiscus'@'127.0.0.1' IDENTIFIED BY '${PW_HIB}';
+GRANT ALL PRIVILEGES ON hibiscus.* TO 'hibiscus'@'127.0.0.1';
+-- Symfony (Unix-Socket): volle Rechte nur auf das eigene Schema ...
+CREATE USER IF NOT EXISTS 'app'@'localhost';
+ALTER USER 'app'@'localhost' IDENTIFIED BY '${PW_APP}';
+GRANT ALL PRIVILEGES ON app.* TO 'app'@'localhost';
+-- ... und für die Bankdaten ein eigener Benutzer, der NUR lesen darf.
+CREATE USER IF NOT EXISTS 'app_ro'@'localhost';
+ALTER USER 'app_ro'@'localhost' IDENTIFIED BY '${PW_RO}';
+REVOKE ALL PRIVILEGES, GRANT OPTION FROM 'app_ro'@'localhost';
+GRANT SELECT ON hibiscus.* TO 'app_ro'@'localhost';
+DELETE FROM mysql.global_priv WHERE User='';
+FLUSH PRIVILEGES;
+SQL
+
+# Hibiscus legt bei MySQL/MariaDB die Tabellen nicht selbst an.
+if ! mariadb --socket=/run/mysqld/mysqld.sock -N -e "SHOW TABLES FROM hibiscus LIKE 'konto'" | grep -q konto; then
+  log "Hibiscus-Tabellen werden angelegt"
+  mariadb --socket=/run/mysqld/mysqld.sock hibiscus <"$H/plugins/hibiscus/sql/mysql-create.sql"
+fi
+
+# ---------------------------------------------------------------- Symfony
+APP_ENV_FILE=/etc/banking/app.env
+mkdir -p /etc/banking
+SOCK=/run/mysqld/mysqld.sock
+DBV="serverVersion=11.8.0-MariaDB&charset=utf8mb4"
+cat >"$APP_ENV_FILE" <<ENV
+APP_ENV='prod'
+APP_DEBUG='0'
+APP_SECRET='$(cat "$SECRETS/app_secret")'
+APP_ENCRYPTION_KEY='$(cat "$SECRETS/app_encryption_key")'
+DATABASE_URL='mysql://app:${PW_APP}@localhost/app?unix_socket=${SOCK}&${DBV}'
+HIBISCUS_DATABASE_URL='mysql://app_ro:${PW_RO}@localhost/hibiscus?unix_socket=${SOCK}&${DBV}'
+BANKMODE_DIR='/run/bankmode'
+DEFAULT_URI='${PUBLIC_URL:-http://localhost:8080}'
+ENV
+chown root:www-data "$APP_ENV_FILE"; chmod 640 "$APP_ENV_FILE"
+
+# php-fpm bekommt dieselben Werte als Pool-Umgebung (Datei nur für root lesbar).
+{
+  echo "[www]"
+  while IFS='=' read -r k v; do
+    [ -n "$k" ] || continue
+    v="${v#\'}"; v="${v%\'}"
+    echo "env[$k] = \"$v\""
+  done <"$APP_ENV_FILE"
+} >/etc/php/8.4/fpm/pool.d/zz-env.conf
+chmod 600 /etc/php/8.4/fpm/pool.d/zz-env.conf
+
+mkdir -p /srv/app/var && chown -R www-data:www-data /srv/app/var
+log "Datenbank-Migrationen der App"
+/usr/local/bin/console doctrine:migrations:migrate --no-interaction --allow-no-migration -q
+/usr/local/bin/console cache:warmup -q
+
+mariadb-admin --socket=/run/mysqld/mysqld.sock shutdown
+wait "$DBPID" || true
+
+# ---------------------------------------------------------------- Hibiscus / Jameica
+J="$D/jameica"
+# Vorgaben bei jedem Start erzwingen (nur lesend, nur localhost).
+for f in "$H"/cfg/de.willuhn.jameica.webadmin.Plugin.properties \
+         "$H"/cfg/de.willuhn.jameica.hbci.xmlrpc.Plugin.properties \
+         "$H"/cfg/de.willuhn.jameica.xmlrpc.Plugin.properties \
+         "$H"/cfg/de.willuhn.jameica.system.Config.properties; do
+  cp "$f" "$J/cfg/"
+done
+[ -f "$J/cfg/de.willuhn.jameica.hbci.HBCI.properties" ] || cp "$H/cfg/de.willuhn.jameica.hbci.HBCI.properties" "$J/cfg/"
+cat >"$J/cfg/de.willuhn.jameica.hbci.rmi.HBCIDBService.properties" <<PROPS
+database.driver=de.willuhn.jameica.hbci.server.DBSupportMySqlImpl
+database.driver.mysql.jdbcdriver=org.mariadb.jdbc.Driver
+database.driver.mysql.jdbcurl=jdbc\:mariadb\://127.0.0.1\:3306/hibiscus?useUnicode\=Yes&characterEncoding\=UTF-8&serverTimezone\=Europe/Berlin
+database.driver.mysql.username=hibiscus
+database.driver.mysql.password=${PW_HIB}
+PROPS
+# Payment-Server: Abruf-Intervall (Banken erlauben ohne TAN höchstens 4 automatische Abrufe pro Tag)
+# und pushTAN "decoupled" auch im Server-Betrieb versuchen.
+P="$J/cfg/de.willuhn.jameica.hbci.payment.Plugin.properties"
+touch "$P"
+setprop "$P" scheduler.interval.minutes "${HIBISCUS_SYNC_MINUTES:-360}"
+setprop "$P" scheduler.exclude.from "${HIBISCUS_SYNC_EXCLUDE_FROM:-0}"
+setprop "$P" scheduler.exclude.to "${HIBISCUS_SYNC_EXCLUDE_TO:-6}"
+setprop "$P" tan.decoupled.tanhandler true
+chown -R hibiscus:hibiscus "$J"; chmod 700 "$J"
+rm -f "$J/jameica.lock"
+
+# ---------------------------------------------------------------- Bank-Modus / Backup
+install -d -o root -g www-data -m 1770 /run/bankmode
+install -d -o hibiscus -g hibiscus -m 0700 /run/hibiscus
+install -d -m 1777 /tmp/.X11-unix
+
+if [ -n "${BACKUP_DIR_IN_CONTAINER:-}" ] && [ ! -s "${BACKUP_PASSPHRASE_FILE:-/run/secrets/backup_passphrase}" ]; then
+  log "WARNUNG: kein Backup-Passwort (secrets/backup_passphrase) - Backups sind abgeschaltet."
+fi
+
+log "Start der Dienste"
+exec "$@"

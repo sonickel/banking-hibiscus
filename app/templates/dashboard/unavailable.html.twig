@@ -1,0 +1,11 @@
+{% extends 'layout.html.twig' %}
+{% import '_icons.html.twig' as ui %}
+{% block title %}Übersicht{% endblock %}
+{% block heading %}Übersicht{% endblock %}
+{% block content %}
+<section class="card empty">
+    {{ ui.icon('alert') }}
+    <p><strong>Die Bankdaten sind gerade nicht erreichbar.</strong></p>
+    <p class="muted">Die Hibiscus-Datenbank antwortet nicht. Beim allerersten Start legt der Container sie gerade an; bitte in einer Minute neu laden.</p>
+</section>
+{% endblock %}

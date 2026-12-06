@@ -1,0 +1,5 @@
+#!/bin/bash
+# Gesund, wenn Datenbank, PHP und Webserver laufen. Hibiscus darf gerade umschalten.
+out=$(supervisorctl -c /etc/supervisor/supervisord.conf status mariadb php-fpm caddy 2>&1) || true
+echo "$out" | grep -qv RUNNING && { echo "$out"; exit 1; }
+exit 0

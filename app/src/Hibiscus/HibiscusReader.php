@@ -1,0 +1,163 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Hibiscus;
+
+use Doctrine\DBAL\Connection;
+use Doctrine\DBAL\Exception as DBALException;
+use Doctrine\DBAL\ParameterType;
+
+/**
+ * Liest Konten und Umsätze aus dem Schema "hibiscus".
+ *
+ * Die Verbindung nutzt einen Datenbank-Benutzer mit reinem SELECT-Recht. Diese Klasse
+ * schreibt nie und enthält bewusst keine Zahlungsfunktionen.
+ */
+final class HibiscusReader
+{
+    /** Hibiscus: Konto.FLAG_DISABLED */
+    private const KONTO_FLAG_DISABLED = 1;
+    /** Hibiscus: Umsatz.FLAG_NOTBOOKED (vorgemerkt) */
+    public const UMSATZ_FLAG_NOTBOOKED = 2;
+
+    public const PAGE_SIZE = 50;
+
+    public function __construct(private readonly Connection $connection)
+    {
+    }
+
+    public function isAvailable(): bool
+    {
+        try {
+            $this->connection->executeQuery('SELECT 1 FROM konto LIMIT 1');
+
+            return true;
+        } catch (DBALException) {
+            return false;
+        }
+    }
+
+    /** @return list<array<string, mixed>> */
+    public function accounts(): array
+    {
+        return $this->connection->fetchAllAssociative(
+            'SELECT id, bezeichnung, name, kontonummer, blz, iban, bic, waehrung, kategorie,
+                    saldo, saldo_datum, saldo_available, flags
+               FROM konto
+              WHERE flags IS NULL OR (flags & :disabled) = 0
+           ORDER BY kategorie, bezeichnung, id',
+            ['disabled' => self::KONTO_FLAG_DISABLED],
+        );
+    }
+
+    /** @return array{income: float, expense: float, count: int} */
+    public function monthSummary(\DateTimeImmutable $month): array
+    {
+        $from = $month->modify('first day of this month')->format('Y-m-d');
+        $to = $month->modify('last day of this month')->format('Y-m-d');
+        $row = $this->connection->fetchAssociative(
+            'SELECT COALESCE(SUM(CASE WHEN betrag > 0 THEN betrag END), 0) AS income,
+                    COALESCE(SUM(CASE WHEN betrag < 0 THEN betrag END), 0) AS expense,
+                    COUNT(*) AS cnt
+               FROM umsatz
+              WHERE datum BETWEEN :from AND :to
+                AND (flags IS NULL OR (flags & :notbooked) = 0)',
+            ['from' => $from, 'to' => $to, 'notbooked' => self::UMSATZ_FLAG_NOTBOOKED],
+        );
+
+        return [
+            'income' => (float) ($row['income'] ?? 0),
+            'expense' => (float) ($row['expense'] ?? 0),
+            'count' => (int) ($row['cnt'] ?? 0),
+        ];
+    }
+
+    /**
+     * @return array{items: list<array<string, mixed>>, total: int, page: int, pages: int}
+     */
+    public function searchTransactions(TransactionQuery $query): array
+    {
+        $qb = $this->connection->createQueryBuilder()
+            ->from('umsatz', 'u')
+            ->innerJoin('u', 'konto', 'k', 'k.id = u.konto_id');
+
+        if (null !== $query->search && '' !== $query->search) {
+            // Jedes Wort muss irgendwo vorkommen (Verwendungszweck, Name, IBAN, Kommentar, Art)
+            foreach (preg_split('/\s+/u', mb_substr($query->search, 0, 100), -1, PREG_SPLIT_NO_EMPTY) ?: [] as $i => $word) {
+                if ($i >= 6) {
+                    break;
+                }
+                $param = 'w'.$i;
+                $qb->andWhere(sprintf(
+                    '(u.zweck LIKE :%1$s OR u.zweck2 LIKE :%1$s OR u.zweck3 LIKE :%1$s OR u.empfaenger_name LIKE :%1$s
+                      OR u.empfaenger_konto LIKE :%1$s OR u.kommentar LIKE :%1$s OR u.art LIKE :%1$s)',
+                    $param,
+                ))->setParameter($param, '%'.addcslashes($word, '%_\\').'%');
+            }
+        }
+        if (null !== $query->accountId) {
+            $qb->andWhere('u.konto_id = :konto')->setParameter('konto', $query->accountId, ParameterType::INTEGER);
+        }
+        if (null !== $query->from) {
+            $qb->andWhere('u.datum >= :from')->setParameter('from', $query->from->format('Y-m-d'));
+        }
+        if (null !== $query->to) {
+            $qb->andWhere('u.datum <= :to')->setParameter('to', $query->to->format('Y-m-d'));
+        }
+        if ('in' === $query->direction) {
+            $qb->andWhere('u.betrag > 0');
+        } elseif ('out' === $query->direction) {
+            $qb->andWhere('u.betrag < 0');
+        }
+
+        $total = (int) (clone $qb)->select('COUNT(*)')->executeQuery()->fetchOne();
+        $pages = max(1, (int) ceil($total / self::PAGE_SIZE));
+        $page = min(max(1, $query->page), $pages);
+
+        $items = $qb
+            ->select('u.id', 'u.konto_id', 'u.datum', 'u.valuta', 'u.betrag', 'u.saldo', 'u.empfaenger_name',
+                'u.empfaenger_konto', 'u.zweck', 'u.zweck2', 'u.zweck3', 'u.art', 'u.kommentar', 'u.flags',
+                'k.bezeichnung AS konto_bezeichnung', 'k.name AS konto_name', 'k.waehrung')
+            ->orderBy('u.datum', 'DESC')
+            ->addOrderBy('u.id', 'DESC')
+            ->setFirstResult(($page - 1) * self::PAGE_SIZE)
+            ->setMaxResults(self::PAGE_SIZE)
+            ->executeQuery()
+            ->fetchAllAssociative();
+
+        return ['items' => $items, 'total' => $total, 'page' => $page, 'pages' => $pages];
+    }
+
+    /** @return list<array<string, mixed>> */
+    public function latestTransactions(int $limit = 8): array
+    {
+        return \array_slice($this->searchTransactions(new TransactionQuery())['items'], 0, $limit);
+    }
+
+    /**
+     * Letzter Abruf je Konto aus dem Hibiscus-Protokoll: Zeitpunkt, Erfolg und Meldung.
+     * Daran erkennt die Übersicht z. B., dass eine TAN nötig ist.
+     *
+     * @return array<int, array{datum: string, ok: bool, kommentar: string}>
+     */
+    public function lastSyncByAccount(): array
+    {
+        $rows = $this->connection->fetchAllAssociative(
+            'SELECT p.konto_id, p.datum, p.typ, p.kommentar
+               FROM protokoll p
+               JOIN (SELECT konto_id, MAX(id) AS max_id FROM protokoll WHERE typ IN (1, 2) GROUP BY konto_id) last
+                 ON last.max_id = p.id',
+        );
+        $out = [];
+        foreach ($rows as $row) {
+            $out[(int) $row['konto_id']] = [
+                'datum' => (string) $row['datum'],
+                'ok' => 1 === (int) $row['typ'],
+                'kommentar' => mb_substr((string) $row['kommentar'], 0, 300),
+            ];
+        }
+
+        return $out;
+    }
+}

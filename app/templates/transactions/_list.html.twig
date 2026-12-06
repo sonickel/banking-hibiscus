@@ -1,0 +1,20 @@
+{% import '_money.html.twig' as m %}
+{% if items is empty %}
+    <div class="empty"><p class="muted">Keine Umsätze gefunden.</p></div>
+{% else %}
+    <ul class="tx-list">
+        {% for t in items %}
+            <li class="tx {{ (t.flags ?? 0) b-and 2 ? 'tx-pending' }}">
+                <time class="tx-date" datetime="{{ t.datum }}">
+                    <span class="d">{{ t.datum|date('d') }}</span><span class="mth">{{ t.datum|date('m.y') }}</span>
+                </time>
+                <div class="tx-main">
+                    <span class="tx-name">{{ t.empfaenger_name ?: (t.art ?: 'Buchung') }}</span>
+                    <span class="tx-purpose">{{ m.purpose(t) }}</span>
+                    <span class="tx-meta">{{ t.konto_bezeichnung ?: t.konto_name }}{% if t.art %} · {{ t.art }}{% endif %}{% if (t.flags ?? 0) b-and 2 %} · <em>vorgemerkt</em>{% endif %}</span>
+                </div>
+                <div class="tx-amount">{{ m.amount(t.betrag, t.waehrung, true) }}</div>
+            </li>
+        {% endfor %}
+    </ul>
+{% endif %}

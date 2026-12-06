@@ -1,0 +1,55 @@
+# yaml-language-server: $schema=../schema.json
+security:
+    password_hashers:
+        App\Entity\User: 'auto'
+
+    providers:
+        app_user:
+            entity:
+                class: App\Entity\User
+                property: username
+
+    firewalls:
+        dev:
+            pattern: ^/(_profiler(/|$)|(_wdt|assets|build)/)
+            security: false
+        main:
+            lazy: true
+            provider: app_user
+            user_checker_on_refresh: true
+            form_login:
+                login_path: app_login
+                check_path: app_login
+                enable_csrf: true
+                default_target_path: app_dashboard
+                always_use_default_target_path: false
+            # höchstens 5 falsche Passwörter in 15 Minuten (je Benutzername und IP)
+            login_throttling:
+                max_attempts: 5
+                interval: '15 minutes'
+            logout:
+                path: app_logout
+                target: app_login
+                clear_site_data: ['cache', 'cookies', 'storage']
+            two_factor:
+                auth_form_path: 2fa_login
+                check_path: 2fa_login_check
+                enable_csrf: true
+                default_target_path: app_dashboard
+
+    access_control:
+        - { path: ^/login$, roles: PUBLIC_ACCESS }
+        - { path: ^/logout$, roles: PUBLIC_ACCESS }
+        # vom Webserver (Caddy) für das Hibiscus-Fenster abgefragt; prüft selbst und antwortet 204/401/403
+        - { path: ^/_intern/vnc-auth$, roles: PUBLIC_ACCESS }
+        - { path: ^/2fa, roles: IS_AUTHENTICATED_2FA_IN_PROGRESS }
+        - { path: ^/, roles: ROLE_USER }
+
+when@test:
+    security:
+        password_hashers:
+            App\Entity\User:
+                algorithm: auto
+                cost: 4
+                time_cost: 3
+                memory_cost: 10

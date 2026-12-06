@@ -1,0 +1,57 @@
+{
+	admin off
+	auto_https off
+	servers {
+		protocols h1 h2c
+	}
+}
+
+# Interner Prüf-Endpunkt: Caddy fragt hier für /vnc/* nach, ob der Login (inkl. 2FA) gültig ist.
+# Wichtig: Adresse ":8081" ohne Hostnamen. forward_auth reicht den Host-Header des Browsers weiter;
+# mit "127.0.0.1:8081" als Site-Adresse passte "localhost" nicht, Caddy antwortete leer mit 200
+# und das Hibiscus-Fenster wäre ohne Login erreichbar gewesen.
+http://:8081 {
+	bind 127.0.0.1
+	root * /srv/app/public
+	php_fastcgi unix//run/php/php-fpm.sock
+}
+
+# Web-App. Lokal genügt http://localhost (für Browser ein "sicherer Kontext", PWA funktioniert).
+# Für Proxmox/Netzwerk später HTTPS davorschalten (siehe README).
+:8080 {
+	encode zstd gzip
+
+	header {
+		X-Content-Type-Options "nosniff"
+		Referrer-Policy "no-referrer"
+		X-Frame-Options "SAMEORIGIN"
+		Cross-Origin-Opener-Policy "same-origin"
+		Permissions-Policy "camera=(), microphone=(), geolocation=(), payment=(), usb=()"
+		-Server
+		-X-Powered-By
+	}
+
+	# Hibiscus-Fenster (noVNC) nur für angemeldete Benutzer und nur im Fenster-Modus
+	handle /vnc/* {
+		forward_auth 127.0.0.1:8081 {
+			uri /_intern/vnc-auth
+			header_up Host {upstream_hostport}
+		}
+		header Content-Security-Policy "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src 'self' ws: wss:; frame-ancestors 'self'; base-uri 'none'; form-action 'none'; object-src 'none'"
+		header Cache-Control "no-store"
+		uri strip_prefix /vnc
+		reverse_proxy 127.0.0.1:6080
+	}
+
+	# Der Prüf-Endpunkt ist von außen nicht erreichbar.
+	handle /_intern/* {
+		respond 404
+	}
+
+	handle {
+		header Content-Security-Policy "default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; connect-src 'self'; manifest-src 'self'; worker-src 'self'; frame-src 'self'; frame-ancestors 'self'; base-uri 'none'; form-action 'self'; object-src 'none'"
+		root * /srv/app/public
+		php_fastcgi unix//run/php/php-fpm.sock
+		file_server
+	}
+}
