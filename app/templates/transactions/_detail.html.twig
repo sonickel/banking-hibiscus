@@ -32,7 +32,7 @@
         {% if message %}<p class="form-msg {{ is_error ? 'is-error' : 'is-ok' }}" role="status">{{ message }}</p>{% endif %}
         <label class="form-row">
             <span class="form-label">Kategorie
-                {%- if meta and meta.source == 'rule' %} <span class="muted">· per Regel</span>{% elseif meta and meta.source == 'manual' %} <span class="muted">· von Hand</span>{% endif -%}
+                {%- if meta and meta.source == 'rule' %} <span class="muted">· per Regel</span>{% elseif meta and meta.source == 'manual' %} <span class="muted">· von Hand</span>{% elseif meta and meta.source == 'receipt' %} <span class="muted">· aus Beleg</span>{% endif -%}
             </span>
             <select name="category" class="input">
                 <option value="">– automatisch über Regeln –</option>

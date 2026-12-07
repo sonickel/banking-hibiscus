@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Controller;
 
+use App\Category\Categorizer;
+use App\Category\CategoryRepository;
 use App\Hibiscus\HibiscusReader;
 use App\Receipt\AgentTokenRepository;
 use App\Receipt\ReceiptFiles;
@@ -46,7 +48,7 @@ final class ReceiptController extends AbstractController
     }
 
     #[Route('/belege/{id}/{action}', name: 'app_receipt_action', requirements: ['id' => '\d{1,10}', 'action' => 'bestaetigen|ablehnen'], methods: ['POST'])]
-    public function action(int $id, string $action, Request $request): Response
+    public function action(int $id, string $action, Request $request, ReceiptIngest $ingest, CategoryRepository $categories, Categorizer $categorizer): Response
     {
         $receipt = $this->receipts->find($id);
         if (null === $receipt) {
@@ -55,10 +57,16 @@ final class ReceiptController extends AbstractController
         if ($this->isCsrfTokenValid('receipt'.$id, (string) $request->request->get('_csrf_token'))) {
             if ('bestaetigen' === $action && null !== $receipt['umsatz_id']) {
                 $this->receipts->setStatus($id, ReceiptRepository::LINKED);
+                $ingest->applyCategory($receipt['umsatz_id'], ReceiptRepository::LINKED, $receipt['items']);
                 $this->addFlash('success', 'Beleg verknüpft.');
             } elseif ('ablehnen' === $action) {
                 // bleibt gespeichert, damit der Mail-Dienst dieselbe Mail nicht wieder vorschlägt
                 $this->receipts->setStatus($id, ReceiptRepository::REJECTED);
+                if (null !== $receipt['umsatz_id'] && [] === array_filter($this->receipts->forTransaction($receipt['umsatz_id']), static fn (array $r) => ReceiptRepository::LINKED === $r['status'])) {
+                    // Kategorie aus dem Beleg zurücknehmen, dann gelten wieder die Regeln
+                    $categories->setFromReceipt($receipt['umsatz_id'], null);
+                    $categorizer->run(true);
+                }
                 $this->addFlash('success', 'Verknüpfung entfernt.');
             }
         } else {

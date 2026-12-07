@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Receipt;
 
+use App\Category\CategoryRepository;
 use App\Hibiscus\HibiscusReader;
 
 /**
@@ -19,6 +20,7 @@ final class ReceiptIngest
     public function __construct(
         private readonly ReceiptRepository $receipts,
         private readonly HibiscusReader $hibiscus,
+        private readonly CategoryRepository $categories,
     ) {
     }
 
@@ -96,15 +98,36 @@ final class ReceiptIngest
 
         $existing = $this->receipts->findByMail($hash);
         if (null === $existing) {
-            return ['id' => $this->receipts->insert($data + ['status' => $status]), 'status' => $status];
+            $id = $this->receipts->insert($data + ['status' => $status]);
+            $this->applyCategory($umsatzId, $status, $items);
+
+            return ['id' => $id, 'status' => $status];
         }
         // Eine Entscheidung des Benutzers (abgelehnt, bestätigt) bleibt bestehen, solange es um dieselbe Buchung geht.
         if ($existing['umsatz_id'] === $umsatzId && \in_array($existing['status'], [ReceiptRepository::REJECTED, ReceiptRepository::LINKED], true)) {
             $status = $existing['status'];
         }
         $this->receipts->update($existing['id'], $data + ['status' => $status]);
+        $this->applyCategory($umsatzId, $status, $items);
 
         return ['id' => $existing['id'], 'status' => $status];
+    }
+
+    /**
+     * Verknüpfter Beleg mit Artikeln: Kategorie aus den Artikeln (z. B. Kleidung statt Online-Shopping).
+     * Von Hand gesetzte Kategorien bleiben.
+     *
+     * @param list<array{name: string, qty: int, price: ?float}> $items
+     */
+    public function applyCategory(?int $umsatzId, string $status, array $items): void
+    {
+        if (null === $umsatzId || ReceiptRepository::LINKED !== $status) {
+            return;
+        }
+        $category = ItemCategorizer::categorize($items);
+        if (null !== $category && $this->categories->exists($category)) {
+            $this->categories->setFromReceipt($umsatzId, $category);
+        }
     }
 
     private static function text(mixed $v, int $max): ?string

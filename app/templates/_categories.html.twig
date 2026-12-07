@@ -14,6 +14,6 @@
 {% macro chip(categories, id, source = null) %}
     {%- set c = categories[id] ?? null -%}
     {%- if c -%}
-        <span class="cat-chip cat-g-{{ c.parent_id ?? c.id }}" title="{{ c.path }}{{ source == 'rule' ? ' · per Regel' : (source == 'manual' ? ' · von Hand' : '') }}">{{ c.name }}</span>
+        <span class="cat-chip cat-g-{{ c.parent_id ?? c.id }}" title="{{ c.path }}{{ source == 'rule' ? ' · per Regel' : (source == 'manual' ? ' · von Hand' : (source == 'receipt' ? ' · aus Beleg' : '')) }}">{{ c.name }}</span>
     {%- endif -%}
 {% endmacro %}

@@ -77,6 +77,12 @@ final class ParsingTest extends TestCase
         self::assertNotFalse(json_encode($h, JSON_THROW_ON_ERROR));
     }
 
+    public function testAmazonSubjectMehrArtikel(): void
+    {
+        $m = self::message('bestellbestaetigung@amazon.de', 'Bestellt: „Levi\'s Herren 559™ Relaxed...“ und 1 mehr Artikel', 'Bestellnr. 028-5435318-8702704');
+        self::assertSame("Levi's Herren 559™ Relaxed", Hints::from($m, [])['items'][0]['name']);
+    }
+
     public function testPaypalHints(): void
     {
         $m = self::message('service@paypal.de', 'Ihr Zahlungsbeleg für Microsoft Payments', "Sie haben eine Zahlung an Microsoft Payments gesendet.\nTransaktionscode: 7XK12345AB678901C\nBetrag: 119,44 €");

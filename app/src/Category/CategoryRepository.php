@@ -182,15 +182,37 @@ final class CategoryRepository
         $this->connection->executeStatement(
             "INSERT INTO tx_meta (umsatz_id, category_id, source, rule_id, updated_at) VALUES (?, ?, ?, ?, ?)
              ON DUPLICATE KEY UPDATE
-                category_id = IF(source = 'manual', category_id, VALUES(category_id)),
-                rule_id = IF(source = 'manual', rule_id, VALUES(rule_id)),
-                source = IF(source = 'manual', source, VALUES(source)),
+                category_id = IF(source IN ('manual', 'receipt'), category_id, VALUES(category_id)),
+                rule_id = IF(source IN ('manual', 'receipt'), rule_id, VALUES(rule_id)),
+                source = IF(source IN ('manual', 'receipt'), source, VALUES(source)),
                 updated_at = VALUES(updated_at)",
             [$umsatzId, $categoryId, null === $categoryId ? null : 'rule', $ruleId, $now],
         );
     }
 
     /** Von Hand zuordnen; null bei Kategorie = wieder den Regeln überlassen. */
+    /**
+     * Kategorie aus den Artikeln eines Belegs. Eine von Hand gesetzte Kategorie bleibt; null nimmt sie zurück
+     * (dann gilt wieder die Regel).
+     */
+    public function setFromReceipt(int $umsatzId, ?int $categoryId): void
+    {
+        if (null === $categoryId) {
+            $this->connection->executeStatement("UPDATE tx_meta SET source = NULL, category_id = NULL WHERE umsatz_id = ? AND source = 'receipt'", [$umsatzId]);
+
+            return;
+        }
+        $this->connection->executeStatement(
+            "INSERT INTO tx_meta (umsatz_id, category_id, source, rule_id, updated_at) VALUES (?, ?, 'receipt', NULL, NOW())
+             ON DUPLICATE KEY UPDATE
+                category_id = IF(source = 'manual', category_id, VALUES(category_id)),
+                rule_id = IF(source = 'manual', rule_id, NULL),
+                source = IF(source = 'manual', source, 'receipt'),
+                updated_at = VALUES(updated_at)",
+            [$umsatzId, $categoryId],
+        );
+    }
+
     public function setManual(int $umsatzId, ?int $categoryId, ?string $note): void
     {
         $now = (new \DateTimeImmutable())->format('Y-m-d H:i:s');
