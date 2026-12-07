@@ -10,6 +10,8 @@ final class SyncStatus
     public const SCHEDULED = 'scheduled';
     public const RUNNING = 'running';
     public const STOPPED = 'stopped';
+    /** Kein automatischer Abruf eingestellt (HIBISCUS_AUTO_SYNC=false): nur über "Jetzt abrufen". */
+    public const MANUAL = 'manual';
     public const UNKNOWN = 'unknown';
 
     public function __construct(
@@ -21,6 +23,11 @@ final class SyncStatus
     public function isStopped(): bool
     {
         return self::STOPPED === $this->scheduler;
+    }
+
+    public function isManual(): bool
+    {
+        return self::MANUAL === $this->scheduler;
     }
 
     public function isRunning(): bool

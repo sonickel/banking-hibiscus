@@ -47,7 +47,7 @@ final class BankModeService
         } catch (\JsonException) {
             return new SyncStatus();
         }
-        $allowed = [SyncStatus::SCHEDULED, SyncStatus::RUNNING, SyncStatus::STOPPED];
+        $allowed = [SyncStatus::SCHEDULED, SyncStatus::RUNNING, SyncStatus::STOPPED, SyncStatus::MANUAL];
         $scheduler = \in_array($data['scheduler'] ?? null, $allowed, true) ? $data['scheduler'] : SyncStatus::UNKNOWN;
         $next = isset($data['next']) && \is_string($data['next']) ? mb_substr($data['next'], 0, 40) : null;
 

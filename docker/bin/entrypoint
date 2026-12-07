@@ -173,6 +173,13 @@ B="$J/cfg/de.willuhn.jameica.gui.boxes.Box.properties"
 touch "$B"
 setprop "$B" de.willuhn.jameica.gui.boxes.OnlineUpdates.enabled false
 setprop "$B" de.willuhn.jameica.gui.boxes.PluginRepositories.enabled false
+# Automatischer Abruf im Hintergrund nur, wenn HIBISCUS_AUTO_SYNC=true. Sonst startet der Scheduler
+# gar nicht, und Abrufe gibt es nur über "Jetzt abrufen" in der Web-App.
+PX=/opt/hibiscus-server/plugins/hibiscus.server/plugin.xml
+if [ "${HIBISCUS_AUTO_SYNC:-false}" = "true" ]; then auto=true; else auto=false; fi
+sed -i -E 's|(<service name="scheduler"[^>]*autostart=")[a-z]+"|\1'"$auto"'"|' "$PX"
+grep -q "<service name=\"scheduler\".*autostart=\"$auto\"" "$PX" || { log "FEHLER: Scheduler-Einstellung in $PX nicht gefunden"; exit 1; }
+log "Automatischer Abruf: $auto"
 chown -R hibiscus:hibiscus "$J"; chmod 700 "$J"
 rm -f "$J/jameica.lock"
 

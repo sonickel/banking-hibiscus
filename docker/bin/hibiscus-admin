@@ -2,12 +2,14 @@
 """hibiscus-admin status|sync: spricht als root mit der Verwaltungsseite des Payment Servers.
 
 status: gibt JSON mit dem Zustand des automatischen Abrufs aus (scheduler: scheduled|running|stopped|unknown).
-sync:   startet den angehaltenen Abruf-Dienst und stößt sofort eine Synchronisierung an.
+sync:   stößt sofort eine Synchronisierung an (bei HIBISCUS_AUTO_SYNC=true wird ein angehaltener
+        Abruf-Dienst außerdem wieder gestartet).
 Das Master-Passwort liest nur dieses Skript (root); die Web-App bekommt es nie zu sehen.
 """
 import base64
 import html
 import json
+import os
 import re
 import sys
 import time
@@ -16,6 +18,7 @@ import urllib.parse
 import urllib.request
 
 BASE = "http://127.0.0.1:8090/hibiscus/index.html"
+AUTO = os.environ.get("HIBISCUS_AUTO_SYNC", "false") == "true"
 
 
 def auth_header() -> str:
@@ -33,15 +36,16 @@ def call(query: str = "", data: dict | None = None) -> str:
 
 
 def status() -> dict:
-    out = {"scheduler": "unknown", "next": None, "checked": int(time.time())}
+    out = {"scheduler": "unknown", "next": None, "auto": AUTO, "checked": int(time.time())}
     try:
         page = call()
     except (urllib.error.URLError, OSError):
         return out
-    if "Scheduler-Service gestoppt" in page:
-        out["scheduler"] = "stopped"
-    elif "Synchronisierung l" in page and "uft..." in page:
+    if "Synchronisierung l" in page and "uft..." in page:
         out["scheduler"] = "running"
+    elif "Scheduler-Service gestoppt" in page:
+        # Ohne automatischen Abruf ist das der Normalzustand.
+        out["scheduler"] = "stopped" if AUTO else "manual"
     else:
         m = re.search(r"chste Synchronisierung:\s*([^<]+)<", page)
         if m:
@@ -52,7 +56,7 @@ def status() -> dict:
 
 def sync() -> None:
     page = call()
-    if "Scheduler-Service gestoppt" in page:
+    if AUTO and "Scheduler-Service gestoppt" in page:
         call("action=start")
     call(data={"action": "execute"})
 

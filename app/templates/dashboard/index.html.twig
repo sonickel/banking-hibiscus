@@ -13,6 +13,8 @@
         <span class="status-line">
             {% if syncStatus.isStopped %}
                 <span class="dot warn"></span> <strong>Automatischer Abruf angehalten.</strong> Hibiscus pausiert nach einem Fehler, damit sich Fehlversuche nicht wiederholen.
+            {% elseif syncStatus.isManual %}
+                <span class="dot"></span> Abruf nur auf Knopfdruck.{% if last_sync %} Letzter Abruf: {{ last_sync|date('d.m.Y, H:i') }} Uhr{% endif %}
             {% elseif syncStatus.isRunning %}
                 <span class="dot ok"></span> Abruf läuft gerade …
             {% elseif syncStatus.next %}

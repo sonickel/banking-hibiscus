@@ -21,7 +21,7 @@ final class HibiscusReader
     /** Hibiscus: Umsatz.FLAG_NOTBOOKED (vorgemerkt) */
     public const UMSATZ_FLAG_NOTBOOKED = 2;
 
-    public const PAGE_SIZE = 50;
+    public const PAGE_SIZE = 100;
 
     public function __construct(private readonly Connection $connection)
     {
@@ -51,6 +51,17 @@ final class HibiscusReader
         );
     }
 
+    /** @return array<int, int> Anzahl Umsätze je Konto-ID */
+    public function transactionCounts(): array
+    {
+        $counts = [];
+        foreach ($this->connection->fetchAllAssociative('SELECT konto_id, COUNT(*) AS cnt FROM umsatz GROUP BY konto_id') as $row) {
+            $counts[(int) $row['konto_id']] = (int) $row['cnt'];
+        }
+
+        return $counts;
+    }
+
     /** @return array{income: float, expense: float, count: int} */
     public function monthSummary(\DateTimeImmutable $month): array
     {
@@ -74,7 +85,7 @@ final class HibiscusReader
     }
 
     /**
-     * @return array{items: list<array<string, mixed>>, total: int, page: int, pages: int}
+     * @return array{items: list<array<string, mixed>>, total: int, page: int, pages: int, income: float, expense: float}
      */
     public function searchTransactions(TransactionQuery $query): array
     {
@@ -111,7 +122,12 @@ final class HibiscusReader
             $qb->andWhere('u.betrag < 0');
         }
 
-        $total = (int) (clone $qb)->select('COUNT(*)')->executeQuery()->fetchOne();
+        $sums = (clone $qb)->select(
+            'COUNT(*) AS cnt',
+            'COALESCE(SUM(CASE WHEN u.betrag > 0 THEN u.betrag END), 0) AS income',
+            'COALESCE(SUM(CASE WHEN u.betrag < 0 THEN u.betrag END), 0) AS expense',
+        )->executeQuery()->fetchAssociative() ?: [];
+        $total = (int) ($sums['cnt'] ?? 0);
         $pages = max(1, (int) ceil($total / self::PAGE_SIZE));
         $page = min(max(1, $query->page), $pages);
 
@@ -119,14 +135,22 @@ final class HibiscusReader
             ->select('u.id', 'u.konto_id', 'u.datum', 'u.valuta', 'u.betrag', 'u.saldo', 'u.empfaenger_name',
                 'u.empfaenger_konto', 'u.zweck', 'u.zweck2', 'u.zweck3', 'u.art', 'u.kommentar', 'u.flags',
                 'k.bezeichnung AS konto_bezeichnung', 'k.name AS konto_name', 'k.waehrung')
-            ->orderBy('u.datum', 'DESC')
-            ->addOrderBy('u.id', 'DESC')
+            ->orderBy(TransactionQuery::SORTS[$query->sort], 'asc' === $query->dir ? 'ASC' : 'DESC')
+            ->addOrderBy('u.datum', 'asc' === $query->dir ? 'ASC' : 'DESC')
+            ->addOrderBy('u.id', 'asc' === $query->dir ? 'ASC' : 'DESC')
             ->setFirstResult(($page - 1) * self::PAGE_SIZE)
             ->setMaxResults(self::PAGE_SIZE)
             ->executeQuery()
             ->fetchAllAssociative();
+        foreach ($items as &$item) {
+            $item['zweck_full'] = self::joinPurpose($item);
+        }
+        unset($item);
 
-        return ['items' => $items, 'total' => $total, 'page' => $page, 'pages' => $pages];
+        return [
+            'items' => $items, 'total' => $total, 'page' => $page, 'pages' => $pages,
+            'income' => (float) ($sums['income'] ?? 0), 'expense' => (float) ($sums['expense'] ?? 0),
+        ];
     }
 
     /** @return list<array<string, mixed>> */
@@ -159,5 +183,31 @@ final class HibiscusReader
         }
 
         return $out;
+    }
+
+    /**
+     * Setzt den Verwendungszweck aus den Hibiscus-Feldern zusammen. Hibiscus bricht lange Texte
+     * hart nach 27 bzw. 35 Zeichen um, auch mitten im Wort; dort wird ohne Leerzeichen angefügt.
+     *
+     * @param array<string, mixed> $row
+     */
+    public static function joinPurpose(array $row): string
+    {
+        $parts = [$row['zweck'] ?? null, $row['zweck2'] ?? null];
+        foreach (preg_split('/\R/', (string) ($row['zweck3'] ?? '')) ?: [] as $line) {
+            $parts[] = $line;
+        }
+        $text = '';
+        $prev = '';
+        foreach ($parts as $part) {
+            if (!\is_string($part) || '' === trim($part)) {
+                continue;
+            }
+            $glue = '' === $text || \in_array(mb_strlen($prev), [27, 35], true) ? '' : ' ';
+            $text .= $glue.$part;
+            $prev = $part;
+        }
+
+        return trim((string) preg_replace('/\s+/u', ' ', $text));
     }
 }

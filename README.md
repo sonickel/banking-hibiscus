@@ -29,6 +29,10 @@ Arbeitsverzeichnis (Bankzugänge, Konten, verschlüsseltes PIN-Wallet). In der W
 Browser. Dort richtest du Sparkasse und MLP einmal ein. **Fertig** startet wieder den
 Hintergrund-Dienst mit denselben Daten. Ein zweites Hibiscus auf dem PC ist nicht nötig.
 
+Abrufe startest du standardmäßig selbst mit **„Jetzt abrufen“** auf der Übersicht. Soll Hibiscus
+automatisch im Hintergrund abrufen, setze in der `.env` `HIBISCUS_AUTO_SYNC=true` (Intervall:
+`HIBISCUS_SYNC_MINUTES`, nachts von 0 bis 6 Uhr nie).
+
 Das Fenster schließt sich spätestens nach `BANK_GUI_MAX_MINUTES` (Standard 30) und auch,
 wenn du Hibiscus im Fenster beendest.
 

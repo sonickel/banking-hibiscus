@@ -4,22 +4,32 @@ declare(strict_types=1);
 
 namespace App\Hibiscus;
 
-use Symfony\Component\Validator\Constraints as Assert;
-
-/** Such- und Filterkriterien für die Umsatzliste (aus der Query-String gemappt). */
+/** Such-, Filter- und Sortierkriterien für die Umsatzliste (aus dem Query-String gemappt). */
 final class TransactionQuery
 {
+    /** Erlaubte Sortierspalten (Schlüssel aus der URL => SQL-Ausdruck). Nur diese landen im SQL. */
+    public const SORTS = [
+        'datum' => 'u.datum',
+        'name' => 'u.empfaenger_name',
+        'zweck' => 'u.zweck',
+        'betrag' => 'u.betrag',
+        'konto' => 'k.bezeichnung',
+    ];
+
     public function __construct(
-        #[Assert\Length(max: 100)]
         public ?string $search = null,
-        #[Assert\Positive]
         public ?int $accountId = null,
         public ?\DateTimeImmutable $from = null,
         public ?\DateTimeImmutable $to = null,
-        #[Assert\Choice(choices: ['', 'in', 'out'])]
         public ?string $direction = null,
-        #[Assert\Range(min: 1, max: 100000)]
         public int $page = 1,
+        public string $period = Period::ALL,
+        public string $sort = 'datum',
+        public string $dir = 'desc',
     ) {
+        if (!\array_key_exists($this->sort, self::SORTS)) {
+            $this->sort = 'datum';
+        }
+        $this->dir = 'asc' === $this->dir ? 'asc' : 'desc';
     }
 }

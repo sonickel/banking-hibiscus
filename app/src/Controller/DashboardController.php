@@ -29,15 +29,26 @@ final class DashboardController extends AbstractController
             }
         }
 
+        $sync = $hibiscus->lastSyncByAccount();
+
         return $this->render('dashboard/index.html.twig', [
             'accounts' => $accounts,
             'total' => $total,
             'month' => $hibiscus->monthSummary(new \DateTimeImmutable()),
             'month_label' => self::MONTHS[(int) date('n') - 1],
             'latest' => $hibiscus->latestTransactions(8),
-            'sync' => $hibiscus->lastSyncByAccount(),
+            'sync' => $sync,
             'mode' => $bankMode->current(),
             'syncStatus' => $bankMode->syncStatus(),
+            'last_sync' => self::lastSync($sync),
         ]);
+    }
+
+    /** @param array<int, array{datum: string, ok: bool, kommentar: string}> $sync */
+    private static function lastSync(array $sync): ?string
+    {
+        $dates = array_column($sync, 'datum');
+
+        return [] === $dates ? null : max($dates);
     }
 }

@@ -4,7 +4,6 @@
 {%- endmacro %}
 
 {% macro purpose(row) %}
-{%- set parts = [row.zweck, row.zweck2, row.zweck3]|filter(p => p is not empty) -%}
-{%- set text = parts|join(' ') -%}
+{%- set text = row.zweck_full ?? ([row.zweck, row.zweck2, row.zweck3]|filter(p => p is not empty)|join(' ')) -%}
 {{ text|length > 160 ? text|slice(0, 159) ~ '…' : text }}
 {%- endmacro %}
