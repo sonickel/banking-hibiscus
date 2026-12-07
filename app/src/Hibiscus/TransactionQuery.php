@@ -32,6 +32,8 @@ final class TransactionQuery
         public ?array $onlyIds = null,
         /** @var list<int>|null diese Umsatz-IDs ausschließen */
         public ?array $excludeIds = null,
+        /** Buchungen auf Darlehens- und Bausparkonten ausblenden (Übersicht) */
+        public bool $excludeLoans = false,
     ) {
         if (!\array_key_exists($this->sort, self::SORTS)) {
             $this->sort = 'datum';

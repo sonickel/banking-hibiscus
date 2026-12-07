@@ -226,11 +226,12 @@ body.auth {
     }
     .brand, .readonly-badge { display: none; }
     .nav { flex-direction: row; flex: 1; justify-content: space-around; }
-    .nav a, .logout { flex-direction: column; gap: .15rem; font-size: .7rem; padding: .4rem .6rem; }
+    .nav a, .logout { flex-direction: column; gap: .15rem; font-size: .66rem; padding: .4rem .2rem; flex: 1; min-width: 0; text-align: center; }
+    .nav a span, .logout span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; }
     .nav a.active { box-shadow: none; }
     .sidebar-foot { margin: 0; }
     .main { padding-bottom: 6rem; }
-    .kpis { grid-template-columns: 1fr 1fr; }
+    .kpis { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
     .kpi-hero { grid-column: 1 / -1; }
     .filters { grid-template-columns: 1fr 1fr; }
     .field-search { grid-column: 1 / -1; }
@@ -492,3 +493,43 @@ details > summary { cursor: pointer; }
 .rename-form { display: grid; gap: .5rem; margin-top: .75rem; }
 .rename-row { display: grid; grid-template-columns: 14rem minmax(0, 1fr); gap: .75rem; align-items: center; }
 @media (max-width: 760px) { .rename-row { grid-template-columns: 1fr; gap: .2rem; } }
+
+/* ---------- Kredite ---------- */
+.banner-info { background: var(--accent-soft); color: var(--accent-strong); text-decoration: none; }
+.loan-head { display: flex; justify-content: space-between; gap: 1rem; align-items: flex-start; margin-bottom: 1rem; }
+.loan-head h2 { margin: 0 0 .2rem; }
+.loan-head p { margin: 0; }
+.loan-grid { display: grid; gap: 1.5rem; grid-template-columns: minmax(16rem, 1fr) minmax(0, 2fr); align-items: start; }
+.loan-main { display: flex; flex-direction: column; gap: .35rem; }
+.loan-balance { font-size: 2rem; font-weight: 700; font-variant-numeric: tabular-nums; }
+.progress { height: .55rem; border-radius: 999px; background: var(--surface-2); border: 1px solid var(--border); overflow: hidden; }
+.progress-bar { display: block; height: 100%; background: var(--accent); border-radius: 999px; }
+.progress-0 { width: 1%; } .progress-5 { width: 5%; } .progress-10 { width: 10%; } .progress-15 { width: 15%; } .progress-20 { width: 20%; }
+.progress-25 { width: 25%; } .progress-30 { width: 30%; } .progress-35 { width: 35%; } .progress-40 { width: 40%; } .progress-45 { width: 45%; }
+.progress-50 { width: 50%; } .progress-55 { width: 55%; } .progress-60 { width: 60%; } .progress-65 { width: 65%; } .progress-70 { width: 70%; }
+.progress-75 { width: 75%; } .progress-80 { width: 80%; } .progress-85 { width: 85%; } .progress-90 { width: 90%; } .progress-95 { width: 95%; } .progress-100 { width: 100%; }
+.loan-facts { margin: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr)); gap: .9rem 1.5rem; }
+.loan-facts dt { font-size: .72rem; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); }
+.loan-facts dd { margin: .15rem 0 0; font-weight: 600; }
+.loan-saved { margin: 1rem 0 0; padding: .6rem .8rem; border-radius: var(--radius-sm); background: var(--accent-soft); color: var(--accent-strong); }
+.loan-chart { margin: 1.25rem 0 .5rem; }
+.loan-chart svg { width: 100%; height: auto; display: block; overflow: visible; }
+.chart-area { fill: var(--accent-soft); }
+.chart-line { fill: none; stroke: var(--accent); stroke-width: 2.5; stroke-linejoin: round; }
+.chart-mark { stroke: var(--muted); stroke-dasharray: 4 4; }
+.chart-mark-label, .chart-label { fill: var(--muted); font-size: 11px; }
+.chart-label { text-anchor: middle; }
+.loan-details { display: grid; gap: .5rem; margin-top: .75rem; }
+.loan-details summary { font-weight: 600; font-size: .9rem; }
+.plan-table { width: 100%; max-width: 44rem; border-collapse: collapse; font-size: .88rem; margin-top: .5rem; font-variant-numeric: tabular-nums; }
+.plan-table th { text-align: right; font-size: .72rem; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); padding: .35rem .5rem; }
+.plan-table td { text-align: right; padding: .35rem .5rem; border-top: 1px solid var(--border); }
+.plan-table th:first-child, .plan-table td:first-child { text-align: left; }
+.plan-table tr.is-mark td { background: var(--surface-2); font-weight: 600; }
+.loan-delete { margin-top: .75rem; text-align: right; }
+.link-btn { background: none; border: 0; padding: 0; color: var(--muted); font: inherit; font-size: .8rem; cursor: pointer; text-decoration: underline; }
+.form-card { max-width: 52rem; }
+.loan-form { display: grid; gap: .9rem; }
+.form-grid { display: grid; gap: .9rem; grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr)); }
+@media (max-width: 760px) { .loan-grid { grid-template-columns: 1fr; } .loan-head { flex-direction: column; } }
+@media (max-width: 760px) { .kpi { min-width: 0; } .kpis .kpi:not(.kpi-hero) .kpi-value { font-size: 1.2rem; } }

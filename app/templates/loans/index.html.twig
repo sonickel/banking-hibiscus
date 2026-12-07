@@ -1,0 +1,116 @@
+{% extends 'layout.html.twig' %}
+{% import '_money.html.twig' as m %}
+{% block title %}Kredite{% endblock %}
+{% block heading %}Kredite{% endblock %}
+{% block subheading %}<p class="muted">Restschuld vom Darlehenskonto, Zins und Tilgung berechnet aus deinen Vertragsdaten.</p>{% endblock %}
+{% block actions %}<a class="btn btn-primary btn-sm" href="{{ path('app_loan_new') }}">+ Kredit anlegen</a>{% endblock %}
+
+{% macro months(n) %}{{ n >= 12 ? (n // 12) ~ ' J. ' }}{{ n % 12 ? (n % 12) ~ ' Mon.' }}{% endmacro %}
+
+{% block content %}
+{% for a in unlinked %}
+    <a class="banner banner-info" href="{{ path('app_loan_new', {konto: a.id}) }}">
+        Darlehenskonto „{{ a.bezeichnung ?: a.name }}“ ({{ m.amount(a.saldo) }}) gefunden: Basisdaten eintragen →
+    </a>
+{% endfor %}
+
+{% if loans is empty and unlinked is empty %}
+    <section class="card"><div class="empty">
+        <p><strong>Noch keine Kredite.</strong></p>
+        <p class="muted">Lege einen Kredit mit den Daten aus dem Vertrag an.</p>
+    </div></section>
+{% endif %}
+
+{% if loans|length > 1 %}
+    <section class="kpis">
+        <div class="kpi"><span class="kpi-label">Restschuld gesamt</span><span class="kpi-value">{{ m.amount(-total_balance) }}</span></div>
+        <div class="kpi"><span class="kpi-label">Raten pro Monat</span><span class="kpi-value">{{ m.amount(total_rate) }}</span></div>
+    </section>
+{% endif %}
+
+{% for l in loans %}
+    {% set loan = l.loan %}
+    <section class="card loan">
+        <header class="loan-head">
+            <div>
+                <h2>{{ loan.name }}</h2>
+                <p class="muted small">
+                    {{ m.amount(loan.principal) }} ab {{ loan.start_date|date('d.m.Y') }} · {{ loan.interest_rate|number_format(3, ',', '.')|trim('0', 'right')|trim(',', 'right') }} % Sollzins · Rate {{ m.amount(loan.monthly_rate) }}
+                    {% if l.konto %} · Konto {{ l.konto.iban ?: l.konto.kontonummer }}{% endif %}
+                </p>
+            </div>
+            <a class="btn btn-ghost btn-sm" href="{{ path('app_loan_edit', {id: loan.id}) }}">Bearbeiten</a>
+        </header>
+
+        <div class="loan-grid">
+            <div class="loan-main">
+                <span class="kpi-label">Restschuld {{ l.from_bank ? 'laut Bank' : 'laut Plan' }}</span>
+                <span class="loan-balance">{{ m.amount(-l.balance) }}</span>
+                <div class="progress" role="img" aria-label="{{ l.paid_pct|number_format(1, ',') }} % getilgt"><span class="progress-bar progress-{{ (l.paid_pct / 5)|round(0, 'floor') * 5 }}"></span></div>
+                <span class="muted small">{{ l.paid_pct|number_format(1, ',') }} % von {{ m.amount(loan.principal) }} getilgt</span>
+            </div>
+            <dl class="loan-facts">
+                <div><dt>Schuldenfrei</dt><dd>{% if l.endless %}<span class="neg">Rate deckt die Zinsen nicht</span>{% elseif l.payoff %}{{ l.payoff|date('m/Y') }}{% else %}–{% endif %}</dd></div>
+                <div><dt>Nächste Rate</dt><dd>{{ l.next_payment|date('d.m.Y') }}</dd></div>
+                <div><dt>Nächste 12 Monate</dt><dd>{{ m.amount(l.interest_next_12) }} Zinsen · {{ m.amount(l.principal_next_12) }} Tilgung</dd></div>
+                <div><dt>Zinsen bis zum Ende</dt><dd>{{ l.endless ? '–' : m.amount(l.remaining_interest) }}</dd></div>
+                {% if l.fixed_until %}
+                    <div><dt>Zinsbindung bis {{ l.fixed_until|date('m/Y') }}</dt><dd>{% if l.balance_at_fixed is not null %}Restschuld dann {{ m.amount(-l.balance_at_fixed) }}{% else %}abgelaufen{% endif %}</dd></div>
+                {% endif %}
+                {% if l.has_bookings %}<div><dt>Gezahlt letzte 12 Monate</dt><dd>{{ m.amount(l.paid_12m) }}</dd></div>{% endif %}
+            </dl>
+        </div>
+
+        {% if l.saved %}
+            <p class="loan-saved">Durch Sondertilgungen {{ m.amount(l.saved.amount) }} weniger Schulden als geplant: <strong>{{ _self.months(l.saved.months) }} früher schuldenfrei</strong> und rund {{ m.amount(l.saved.interest) }} Zinsen gespart.</p>
+        {% elseif not l.from_bank and l.konto is null %}
+            <p class="muted small">Ohne verknüpftes Darlehenskonto rechnet die App nur nach Plan (ohne Sondertilgungen).</p>
+        {% endif %}
+
+        {% if l.chart %}
+            <figure class="loan-chart">
+                <svg viewBox="0 0 {{ l.chart.w }} {{ l.chart.h + 18 }}" role="img" aria-label="Verlauf der Restschuld bis zum Ende">
+                    <polygon class="chart-area" points="{{ l.chart.area }}"/>
+                    <polyline class="chart-line" points="{{ l.chart.points }}"/>
+                    {% if l.chart.fixed_x %}
+                        <line class="chart-mark" x1="{{ l.chart.fixed_x }}" x2="{{ l.chart.fixed_x }}" y1="0" y2="{{ l.chart.h }}"/>
+                        <text class="chart-mark-label" x="{{ l.chart.fixed_x + 4 }}" y="12">Zinsbindung</text>
+                    {% endif %}
+                    {% for lab in l.chart.labels %}<text class="chart-label" x="{{ lab.x }}" y="{{ l.chart.h + 14 }}">{{ lab.text }}</text>{% endfor %}
+                </svg>
+            </figure>
+        {% endif %}
+
+        <div class="loan-details">
+            <details>
+                <summary>Tilgungsplan nach Jahren</summary>
+                <table class="plan-table">
+                    <thead><tr><th>Jahr</th><th>Zinsen</th><th>Tilgung</th><th>Restschuld Jahresende</th></tr></thead>
+                    <tbody>
+                    {% for y in l.years %}
+                        <tr class="{{ l.fixed_until and y.year == l.fixed_until|date('Y') ? 'is-mark' }}"><td>{{ y.year }}</td><td>{{ m.amount(y.interest) }}</td><td>{{ m.amount(y.principal) }}</td><td>{{ m.amount(-y.balance) }}</td></tr>
+                    {% endfor %}
+                    </tbody>
+                </table>
+            </details>
+            {% if l.extras is not empty %}
+                <details>
+                    <summary>Sondertilgungen ({{ l.extras|length }})</summary>
+                    <table class="plan-table">
+                        <tbody>
+                        {% for e in l.extras|reverse %}
+                            <tr><td>{{ e.datum|date('d.m.Y') }}</td><td>{{ e.zweck }}</td><td>{{ m.amount(e.betrag) }}</td></tr>
+                        {% endfor %}
+                        </tbody>
+                    </table>
+                </details>
+            {% endif %}
+        </div>
+        {% if loan.note %}<p class="muted small">{{ loan.note }}</p>{% endif %}
+        <form class="loan-delete" method="post" action="{{ path('app_loan_delete', {id: loan.id}) }}">
+            <input type="hidden" name="_csrf_token" value="{{ csrf_token('loan-delete' ~ loan.id) }}">
+            <button class="link-btn" type="submit">Kredit aus der App entfernen</button>
+        </form>
+    </section>
+{% endfor %}
+{% endblock %}

@@ -1,0 +1,39 @@
+{% extends 'layout.html.twig' %}
+{% block title %}{{ loan ? 'Kredit bearbeiten' : 'Kredit anlegen' }}{% endblock %}
+{% block heading %}{{ loan ? 'Kredit bearbeiten' : 'Kredit anlegen' }}{% endblock %}
+{% block subheading %}<p class="muted">Die Angaben stehen im Kreditvertrag. Die Restschuld holt die App vom Darlehenskonto der Bank.</p>{% endblock %}
+{% block actions %}<a class="btn btn-ghost btn-sm" href="{{ path('app_loans') }}">← Kredite</a>{% endblock %}
+
+{% block content %}
+<section class="card form-card">
+    {% for e in errors %}<div class="flash flash-error" role="alert">{{ e }}</div>{% endfor %}
+    <form method="post" class="loan-form">
+        <input type="hidden" name="_csrf_token" value="{{ csrf_token('loan') }}">
+        <label class="form-row"><span class="form-label">Name</span>
+            <input class="input" name="name" maxlength="80" required value="{{ values.name }}" placeholder="z. B. Darlehen Wohnung"></label>
+        <label class="form-row"><span class="form-label">Darlehenskonto bei der Bank</span>
+            <select class="input" name="konto_id">
+                <option value="">– keins (nur nach Plan rechnen) –</option>
+                {% for a in accounts %}
+                    <option value="{{ a.id }}" {{ values.konto_id == a.id ? 'selected' }}>{{ a.bezeichnung ?: a.name }} · {{ a.iban ?: a.kontonummer }}{{ a.acctype >= 40 and a.acctype < 50 ? ' (Darlehen)' }}</option>
+                {% endfor %}
+            </select></label>
+        <div class="form-grid">
+            <label class="form-row"><span class="form-label">Kreditbetrag (Auszahlung)</span>
+                <input class="input amount-input" name="principal" inputmode="decimal" required value="{{ values.principal }}" placeholder="100.000,00"></label>
+            <label class="form-row"><span class="form-label">Sollzins p. a. in %</span>
+                <input class="input amount-input" name="interest_rate" inputmode="decimal" required value="{{ values.interest_rate }}" placeholder="3,45"></label>
+            <label class="form-row"><span class="form-label">Monatliche Rate</span>
+                <input class="input amount-input" name="monthly_rate" inputmode="decimal" required value="{{ values.monthly_rate }}" placeholder="650,00"></label>
+            <label class="form-row"><span class="form-label">Auszahlung am</span>
+                <input class="input" type="date" name="start_date" required value="{{ values.start_date }}"></label>
+            <label class="form-row"><span class="form-label">Zinsbindung bis <span class="muted">(optional)</span></span>
+                <input class="input" type="date" name="fixed_until" value="{{ values.fixed_until }}"></label>
+        </div>
+        <label class="form-row"><span class="form-label">Notiz</span>
+            <textarea class="input" name="note" rows="2" maxlength="2000">{{ values.note }}</textarea></label>
+        <p class="muted small">Sondertilgungen musst du nicht eintragen: Sie stehen als Buchungen auf dem Darlehenskonto und fließen automatisch ein.</p>
+        <div class="form-actions"><button class="btn btn-primary" type="submit">Speichern</button></div>
+    </form>
+</section>
+{% endblock %}

@@ -7,6 +7,7 @@ namespace App\Controller;
 use App\BankMode\BankModeService;
 use App\Account\AccountNameRepository;
 use App\Hibiscus\HibiscusReader;
+use App\Loan\LoanOverview;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\Response;
@@ -17,13 +18,18 @@ final class DashboardController extends AbstractController
     private const MONTHS = ['Januar', 'Februar', 'März', 'April', 'Mai', 'Juni', 'Juli', 'August', 'September', 'Oktober', 'November', 'Dezember'];
 
     #[Route('/', name: 'app_dashboard', methods: ['GET'])]
-    public function index(HibiscusReader $hibiscus, BankModeService $bankMode): Response
+    public function index(HibiscusReader $hibiscus, BankModeService $bankMode, LoanOverview $loans): Response
     {
         if (!$hibiscus->isAvailable()) {
             return $this->render('dashboard/unavailable.html.twig', ['mode' => $bankMode->current()]);
         }
 
-        $accounts = $hibiscus->accounts();
+        // Darlehenskonten zeigt die Übersicht als Kredite, nicht im Gesamtsaldo
+        $loanData = $loans->build();
+        $loanKonten = array_filter(array_map(static fn (array $l) => $l['loan']['konto_id'], $loanData['loans']));
+        $isLoan = static fn (array $a) => \in_array((int) $a['id'], array_map('intval', $loanKonten), true)
+            || ((int) ($a['acctype'] ?? 0) >= 40 && (int) $a['acctype'] < 50);
+        $accounts = array_values(array_filter($hibiscus->accounts(), static fn (array $a) => !$isLoan($a)));
         $total = 0.0;
         foreach ($accounts as $account) {
             if ('EUR' === ($account['waehrung'] ?? 'EUR')) {
@@ -35,6 +41,7 @@ final class DashboardController extends AbstractController
 
         return $this->render('dashboard/index.html.twig', [
             'accounts' => $accounts,
+            'loans' => $loanData,
             'total' => $total,
             'month' => $hibiscus->monthSummary(new \DateTimeImmutable()),
             'month_label' => self::MONTHS[(int) date('n') - 1],
