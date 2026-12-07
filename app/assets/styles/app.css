@@ -487,3 +487,8 @@ details > summary { cursor: pointer; }
 @media (max-width: 1519px) { .tx-layout.has-detail .col-purpose { display: none; } }
 .table-sum { display: flex; justify-content: space-between; gap: 1rem; flex-wrap: wrap; align-items: baseline; padding: .7rem 1rem; border-top: 2px solid var(--border); font-weight: 600; }
 .table-sum .muted { font-weight: 400; }
+.rename { margin-top: .75rem; border-top: 1px solid var(--border); padding-top: .6rem; }
+.rename summary { font-size: .85rem; font-weight: 600; color: var(--accent-strong); }
+.rename-form { display: grid; gap: .5rem; margin-top: .75rem; }
+.rename-row { display: grid; grid-template-columns: 14rem minmax(0, 1fr); gap: .75rem; align-items: center; }
+@media (max-width: 760px) { .rename-row { grid-template-columns: 1fr; gap: .2rem; } }

@@ -81,6 +81,20 @@
                 </li>
             {% endfor %}
         </ul>
+        <details class="rename">
+            <summary>Kontonamen ändern</summary>
+            <form method="post" action="{{ path('app_account_names') }}" class="rename-form">
+                <input type="hidden" name="_csrf_token" value="{{ csrf_token('account_names') }}">
+                {% for a in accounts %}
+                    <label class="rename-row">
+                        <span class="account-iban">{{ a.iban ?: a.kontonummer }}</span>
+                        <input class="input" name="names[{{ a.id }}]" maxlength="80" value="{{ a.hibiscus_name is defined ? a.bezeichnung : '' }}" placeholder="{{ a.hibiscus_name ?? a.bezeichnung ?: a.name }}">
+                    </label>
+                {% endfor %}
+                <p class="muted small">Leer lassen = Name aus Hibiscus. Ändert nur die Anzeige in dieser App.</p>
+                <div class="form-actions"><button class="btn btn-primary btn-sm" type="submit">Speichern</button></div>
+            </form>
+        </details>
     {% endif %}
 </section>
 

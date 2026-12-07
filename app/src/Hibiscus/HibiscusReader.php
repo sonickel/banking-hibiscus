@@ -24,8 +24,22 @@ final class HibiscusReader
 
     public const PAGE_SIZE = 100;
 
-    public function __construct(private readonly Connection $connection)
+    public function __construct(
+        private readonly Connection $connection,
+        private readonly ?AccountNames $names = null,
+    ) {
+    }
+
+    /** Eigenen Anzeigenamen einsetzen; der Name aus Hibiscus bleibt als hibiscus_name erhalten. */
+    private function rename(array $row, string $idKey, string $nameKey): array
     {
+        $alias = $this->names?->all()[(int) ($row[$idKey] ?? 0)] ?? null;
+        if (null !== $alias) {
+            $row['hibiscus_name'] = $row[$nameKey] ?? null;
+            $row[$nameKey] = $alias;
+        }
+
+        return $row;
     }
 
     public function isAvailable(): bool
@@ -42,14 +56,16 @@ final class HibiscusReader
     /** @return list<array<string, mixed>> */
     public function accounts(): array
     {
-        return $this->connection->fetchAllAssociative(
+        $rows = $this->connection->fetchAllAssociative(
             'SELECT id, bezeichnung, name, kontonummer, blz, iban, bic, waehrung, kategorie,
-                    saldo, saldo_datum, saldo_available, flags
+                    saldo, saldo_datum, saldo_available, flags, acctype
                FROM konto
               WHERE flags IS NULL OR (flags & :disabled) = 0
            ORDER BY kategorie, bezeichnung, id',
             ['disabled' => self::KONTO_FLAG_DISABLED],
         );
+
+        return array_map(fn (array $r) => $this->rename($r, 'id', 'bezeichnung'), $rows);
     }
 
     /** @return array<int, int> Anzahl Umsätze je Konto-ID */
@@ -179,6 +195,7 @@ final class HibiscusReader
             ->fetchAllAssociative();
         foreach ($items as &$item) {
             $item['zweck_full'] = self::joinPurpose($item);
+            $item = $this->rename($item, 'konto_id', 'konto_bezeichnung');
         }
         unset($item);
 
@@ -211,7 +228,7 @@ final class HibiscusReader
         }
         $row['zweck_full'] = self::joinPurpose($row);
 
-        return $row;
+        return $this->rename($row, 'konto_id', 'konto_bezeichnung');
     }
 
     /** @return list<array<string, mixed>> alle Umsätze mit den Feldern, die Regeln brauchen */
