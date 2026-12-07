@@ -1,0 +1,54 @@
+<?php
+
+declare(strict_types=1);
+
+namespace MailAgent\Api;
+
+use Symfony\Contracts\HttpClient\HttpClientInterface;
+
+/** Verbindung zur Banking-App: offene Buchungen holen, Belege und PDFs senden. */
+final class ServerClient
+{
+    public function __construct(private readonly HttpClientInterface $http, private readonly string $url, private readonly string $token)
+    {
+        if ('' === $token) {
+            throw new \RuntimeException('AGENT_TOKEN fehlt. Schlüssel in der Web-App unter Belege erzeugen und in .env.local eintragen.');
+        }
+    }
+
+    /** @return array<string, mixed> */
+    public function ping(): array
+    {
+        return $this->request('GET', '/api/agent/ping')->toArray();
+    }
+
+    /** @return list<array{id: int, date: string, amount: float, name: string, iban: string, purpose: string, skip_mails: list<string>}> */
+    public function bookings(\DateTimeImmutable $since): array
+    {
+        return $this->request('GET', '/api/agent/bookings', ['query' => ['since' => $since->format('Y-m-d')]])->toArray()['bookings'] ?? [];
+    }
+
+    /** @param array<string, mixed> $receipt @return array{id: int, status: string} */
+    public function sendReceipt(array $receipt): array
+    {
+        return $this->request('POST', '/api/agent/receipts', ['json' => $receipt])->toArray();
+    }
+
+    public function uploadPdf(string $mailHash, string $name, string $bytes): void
+    {
+        $this->request('PUT', '/api/agent/receipts/'.$mailHash.'/pdf', [
+            'query' => ['name' => $name],
+            'body' => $bytes,
+            'headers' => ['Content-Type' => 'application/pdf'],
+        ])->getContent();
+    }
+
+    /** @param array<string, mixed> $options */
+    private function request(string $method, string $path, array $options = []): \Symfony\Contracts\HttpClient\ResponseInterface
+    {
+        $options['headers'] = ($options['headers'] ?? []) + ['Authorization' => 'Bearer '.$this->token, 'Accept' => 'application/json'];
+        $options['timeout'] ??= 30;
+
+        return $this->http->request($method, $this->url.$path, $options);
+    }
+}

@@ -1,0 +1,55 @@
+{# Ein Beleg aus einer Mail. back: 'tx' im Detailbereich, sonst 'list' #}
+{% macro card(r, kinds, back = 'list') %}
+{% import '_icons.html.twig' as ui %}
+{% set cur = r.currency == 'EUR' ? '€' : r.currency %}
+<div class="receipt {{ r.status == 'suggested' ? 'is-suggested' }}">
+    <div class="receipt-head">
+        <div>
+            <strong>{{ r.merchant }}</strong>
+            <span class="tag">{{ kinds[r.kind] ?? 'Beleg' }}</span>
+            {% if r.status == 'suggested' %}<span class="tag tag-warn">Vorschlag</span>{% endif %}
+        </div>
+        {% if r.total is not null %}<span class="amount">{{ r.total|abs|number_format(2, ',', '.') }}&nbsp;{{ cur }}</span>{% endif %}
+    </div>
+    <p class="receipt-meta muted small">
+        {%- set parts = [] -%}
+        {%- if r.doc_date %}{% set parts = parts|merge([r.doc_date|date('d.m.Y')]) %}{% endif -%}
+        {%- if r.order_no %}{% set parts = parts|merge(['Bestellung ' ~ r.order_no]) %}{% endif -%}
+        {%- if r.invoice_no %}{% set parts = parts|merge(['Rechnung ' ~ r.invoice_no]) %}{% endif -%}
+        {%- if r.contract_no %}{% set parts = parts|merge(['Vertrag ' ~ r.contract_no]) %}{% endif -%}
+        {%- if r.payment_method %}{% set parts = parts|merge([r.payment_method]) %}{% endif -%}
+        {{ parts|join(' · ') }}
+    </p>
+    {% if r.items is not empty %}
+        <ul class="receipt-items">
+            {% for i in r.items %}
+                <li><span>{% if i.qty > 1 %}{{ i.qty }} × {% endif %}{{ i.name }}</span>{% if i.price is not null %}<span class="amount">{{ i.price|number_format(2, ',', '.') }}&nbsp;{{ cur }}</span>{% endif %}</li>
+            {% endfor %}
+        </ul>
+    {% endif %}
+    {% if r.term or r.cancel_notice or r.period_from %}
+        <p class="small">
+            {%- if r.period_from %}Zeitraum {{ r.period_from|date('d.m.Y') }}{% if r.period_to %} bis {{ r.period_to|date('d.m.Y') }}{% endif %}. {% endif -%}
+            {%- if r.term %}Laufzeit: {{ r.term }}. {% endif -%}
+            {%- if r.cancel_notice %}Kündigungsfrist: {{ r.cancel_notice }}.{% endif -%}
+        </p>
+    {% endif %}
+    <div class="receipt-links">
+        {% if r.pdf_file %}<a class="link" href="{{ path('app_receipt_pdf', {id: r.id}) }}" target="_blank" rel="noopener">{{ ui.icon('clip') }} {{ r.pdf_name ?: 'Rechnung.pdf' }}</a>{% endif %}
+        {% if r.url %}<a class="link" href="{{ r.url }}" target="_blank" rel="noopener noreferrer">{{ ui.icon('external') }} Beim Händler öffnen</a>{% endif %}
+    </div>
+    <p class="muted small receipt-mail" title="{{ r.sender }}">Mail: {{ r.subject ?: '(ohne Betreff)' }}{% if r.mail_date %} · {{ r.mail_date|date('d.m.Y') }}{% endif %}</p>
+    <div class="receipt-actions">
+        {% if r.status == 'suggested' and r.umsatz_id %}
+            <form method="post" action="{{ path('app_receipt_action', {id: r.id, action: 'bestaetigen'}) }}">
+                <input type="hidden" name="_csrf_token" value="{{ csrf_token('receipt' ~ r.id) }}"><input type="hidden" name="back" value="{{ back }}">
+                <button class="btn btn-primary btn-sm" type="submit">Passt</button>
+            </form>
+        {% endif %}
+        <form method="post" action="{{ path('app_receipt_action', {id: r.id, action: 'ablehnen'}) }}">
+            <input type="hidden" name="_csrf_token" value="{{ csrf_token('receipt' ~ r.id) }}"><input type="hidden" name="back" value="{{ back }}">
+            <button class="btn btn-ghost btn-sm" type="submit">{{ r.status == 'suggested' ? 'Passt nicht' : 'Verknüpfung lösen' }}</button>
+        </form>
+    </div>
+</div>
+{% endmacro %}

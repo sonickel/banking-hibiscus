@@ -8,6 +8,7 @@ services:
         bind:
             $bankModeDir: '%env(resolve:BANKMODE_DIR)%'
             $bankModeStateFile: '%env(resolve:BANKMODE_STATE_FILE)%'
+            $receiptDir: '%env(resolve:RECEIPT_DIR)%'
 
     App\:
         resource: '../src/'

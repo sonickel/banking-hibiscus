@@ -1,0 +1,74 @@
+{% extends 'layout.html.twig' %}
+{% import '_receipt.html.twig' as rc %}
+{% import '_money.html.twig' as m %}
+{% block title %}Belege{% endblock %}
+{% block heading %}Belege{% endblock %}
+{% block subheading %}<p class="muted">Rechnungen und Bestellungen aus deinen Mails, ausgewertet vom Mail-Dienst auf deinem PC.</p>{% endblock %}
+
+{% macro booking(t) %}
+    {% import '_money.html.twig' as m %}
+    {% if t %}
+        <a class="receipt-booking" href="{{ path('app_transaction_detail', {id: t.id}) }}">
+            <span>{{ t.datum|date('d.m.Y') }} · {{ t.empfaenger_name ?: t.art }}</span>{{ m.amount(t.betrag, t.waehrung) }}
+        </a>
+    {% endif %}
+{% endmacro %}
+
+{% block content %}
+<div class="receipt-layout">
+    <div>
+        <section class="card">
+            <header class="card-head"><h2>Zum Prüfen</h2><span class="muted">{{ suggested|length }}</span></header>
+            {% for r in suggested %}
+                <div class="receipt-pair">
+                    {{ _self.booking(tx[r.umsatz_id] ?? null) }}
+                    {{ rc.card(r, kinds) }}
+                </div>
+            {% else %}
+                <p class="muted">Nichts zu prüfen. Eindeutige Treffer verknüpft der Mail-Dienst selbst.</p>
+            {% endfor %}
+        </section>
+
+        <section class="card">
+            <header class="card-head"><h2>Zuletzt verknüpft</h2><span class="muted">{{ counts.linked ?? 0 }} insgesamt</span></header>
+            {% for r in linked %}
+                <div class="receipt-pair">
+                    {{ _self.booking(tx[r.umsatz_id] ?? null) }}
+                    {{ rc.card(r, kinds) }}
+                </div>
+            {% else %}
+                <p class="muted">Noch keine Belege. Sobald der Mail-Dienst läuft, erscheinen sie hier und im Detailbereich der Umsätze.</p>
+            {% endfor %}
+        </section>
+    </div>
+
+    <section class="card">
+        <header class="card-head"><h2>Mail-Dienst</h2></header>
+        <p class="small">Der Mail-Dienst meldet sich mit einem eigenen Schlüssel an. Damit sieht er nur Buchungen ohne Beleg (Datum, Betrag, Empfänger, Zweck) und kann nur Belege anlegen.</p>
+        {% if tokens is not empty %}
+            <ul class="token-list">
+                {% for k in tokens %}
+                    <li class="{{ k.revoked_at ? 'is-revoked' }}">
+                        <div>
+                            <strong>{{ k.name }}</strong>
+                            <span class="muted small">angelegt {{ k.created_at|date('d.m.Y') }}{% if k.revoked_at %} · widerrufen{% elseif k.last_used_at %} · zuletzt genutzt {{ k.last_used_at|date('d.m.Y H:i') }}{% else %} · noch nicht genutzt{% endif %}</span>
+                        </div>
+                        {% if not k.revoked_at %}
+                            <form method="post" action="{{ path('app_receipt_token_revoke', {id: k.id}) }}">
+                                <input type="hidden" name="_csrf_token" value="{{ csrf_token('agent-token-' ~ k.id) }}">
+                                <button class="btn btn-ghost btn-sm" type="submit">Widerrufen</button>
+                            </form>
+                        {% endif %}
+                    </li>
+                {% endfor %}
+            </ul>
+        {% endif %}
+        <form class="inline-form" method="post" action="{{ path('app_receipt_token_create') }}">
+            <input type="hidden" name="_csrf_token" value="{{ csrf_token('agent-token') }}">
+            <input class="input" name="name" maxlength="60" placeholder="z. B. PC Arbeitszimmer" aria-label="Name des Schlüssels">
+            <button class="btn btn-primary btn-sm" type="submit">Schlüssel erzeugen</button>
+        </form>
+        <p class="muted small">Einrichtung des Mail-Dienstes: siehe <code>mail-agent/README.md</code> im Repository.</p>
+    </section>
+</div>
+{% endblock %}

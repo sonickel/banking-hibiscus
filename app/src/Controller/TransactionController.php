@@ -10,6 +10,8 @@ use App\Category\RuleMatcher;
 use App\Hibiscus\HibiscusReader;
 use App\Hibiscus\Period;
 use App\Hibiscus\TransactionQuery;
+use App\Receipt\ReceiptIngest;
+use App\Receipt\ReceiptRepository;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
@@ -17,6 +19,10 @@ use Symfony\Component\Routing\Attribute\Route;
 
 final class TransactionController extends AbstractController
 {
+    public function __construct(private readonly ReceiptRepository $receipts)
+    {
+    }
+
     #[Route('/umsaetze', name: 'app_transactions', methods: ['GET'])]
     public function index(Request $request, HibiscusReader $hibiscus, CategoryRepository $categories, Categorizer $categorizer): Response
     {
@@ -44,8 +50,15 @@ final class TransactionController extends AbstractController
             [$from, $to] = Period::range($period, new \DateTimeImmutable('today'));
         }
 
+        $search = self::str($request->query->get('q'), 100);
+        // Suchwörter auch in verknüpften Belegen (Artikel, Händler, Bestellnummer) suchen
+        $wordIds = [];
+        foreach (TransactionQuery::words($search) as $i => $word) {
+            $wordIds[$i] = $this->receipts->transactionIdsMatching($word);
+        }
+
         $query = new TransactionQuery(
-            search: self::str($request->query->get('q'), 100),
+            search: $search,
             accountId: ($id = (int) $request->query->get('konto')) > 0 ? $id : null,
             from: $from,
             to: $to,
@@ -57,14 +70,17 @@ final class TransactionController extends AbstractController
             category: $category,
             onlyIds: $only,
             excludeIds: $exclude,
+            wordIds: $wordIds,
         );
         $result = $hibiscus->searchTransactions($query);
-        $meta = $categories->metaFor(array_map(static fn (array $t) => (int) $t['id'], $result['items']));
+        $ids = array_map(static fn (array $t) => (int) $t['id'], $result['items']);
+        $meta = $categories->metaFor($ids);
 
         return $this->render('transactions/index.html.twig', [
             'query' => $query,
             'result' => $result,
             'meta' => $meta,
+            'receipt_counts' => $this->receipts->countsForTransactions($ids),
             'categories' => $all,
             'category_tree' => $categories->tree(),
             'accounts' => $hibiscus->accounts(),
@@ -163,6 +179,8 @@ final class TransactionController extends AbstractController
             't' => $t,
             'meta' => $categories->metaFor([$id])[$id] ?? null,
             'splits' => $categories->splits($id),
+            'receipts' => $this->receipts->forTransaction($id),
+            'kinds' => ReceiptIngest::KINDS,
             'categories' => $all,
             'category_tree' => $categories->tree(),
             'message' => $message,

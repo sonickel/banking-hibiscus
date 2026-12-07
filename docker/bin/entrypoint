@@ -111,6 +111,7 @@ DATABASE_URL='mysql://app:${PW_APP}@localhost/app?unix_socket=${SOCK}&${DBV}'
 HIBISCUS_DATABASE_URL='mysql://app_ro:${PW_RO}@localhost/hibiscus?unix_socket=${SOCK}&${DBV}'
 BANKMODE_DIR='/run/bankmode'
 BANKMODE_STATE_FILE='/run/bankmode-state/state'
+RECEIPT_DIR='$D/receipts'
 DEFAULT_URI='${PUBLIC_URL:-http://localhost:8080}'
 ENV
 chown root:www-data "$APP_ENV_FILE"; chmod 640 "$APP_ENV_FILE"
@@ -127,6 +128,8 @@ chown root:www-data "$APP_ENV_FILE"; chmod 640 "$APP_ENV_FILE"
 chmod 600 /etc/php/8.4/fpm/pool.d/zz-env.conf
 
 mkdir -p /srv/app/var && chown -R www-data:www-data /srv/app/var
+# PDF-Rechnungen der Belege (mit im Backup)
+install -d -o www-data -g www-data -m 0750 "$D/receipts"
 log "Datenbank-Migrationen der App"
 /usr/local/bin/console doctrine:migrations:migrate --no-interaction --allow-no-migration -q
 /usr/local/bin/console cache:warmup -q

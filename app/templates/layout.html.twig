@@ -14,6 +14,7 @@
             <a href="{{ path('app_transactions') }}" class="{{ route == 'app_transactions' ? 'active' }}">{{ ui.icon('list') }}<span>Umsätze</span></a>
             <a href="{{ path('app_forecast') }}" class="{{ route starts with 'app_forecast' ? 'active' }}">{{ ui.icon('trend') }}<span>Prognose</span></a>
             <a href="{{ path('app_loans') }}" class="{{ route starts with 'app_loan' ? 'active' }}">{{ ui.icon('loan') }}<span>Kredite</span></a>
+            <a href="{{ path('app_receipts') }}" class="{{ route starts with 'app_receipt' ? 'active' }}">{{ ui.icon('receipt') }}<span>Belege</span></a>
             <a href="{{ path('app_categories') }}" class="{{ route starts with 'app_categor' or route starts with 'app_rule' ? 'active' }}">{{ ui.icon('tag') }}<span>Kategorien</span></a>
             <a href="{{ path('app_bank_access') }}" class="{{ route starts with 'app_bank_access' ? 'active' }}">{{ ui.icon('key') }}<span>Bankzugang</span></a>
         </nav>

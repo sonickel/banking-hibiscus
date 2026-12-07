@@ -1,5 +1,6 @@
 {% import '_money.html.twig' as m %}
 {% import '_categories.html.twig' as cat %}
+{% import '_receipt.html.twig' as rc %}
 {% set pending = (t.flags ?? 0) b-and 2 %}
 {% macro field(label, value, mono = false) %}
     {%- if value is not same as(null) and value != '' -%}
@@ -18,6 +19,13 @@
         <p class="detail-amount">{{ m.amount(t.betrag, t.waehrung, true) }}</p>
         {% if t.art %}<p class="muted">{{ t.art }}</p>{% endif %}
     </header>
+
+    {% if receipts is not empty %}
+        <section class="detail-section">
+            <h3>Beleg{{ receipts|length > 1 ? 'e' }}</h3>
+            {% for r in receipts %}{{ rc.card(r, kinds, 'tx') }}{% endfor %}
+        </section>
+    {% endif %}
 
     <form class="cat-form" method="post" action="{{ path('app_transaction_categorize', {id: t.id}) }}" data-cat-form>
         <input type="hidden" name="_csrf_token" value="{{ csrf_token('categorize' ~ t.id) }}">

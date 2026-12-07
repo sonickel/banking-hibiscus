@@ -116,16 +116,18 @@ final class HibiscusReader
 
         if (null !== $query->search && '' !== $query->search) {
             // Jedes Wort muss irgendwo vorkommen (Verwendungszweck, Name, IBAN, Kommentar, Art)
-            foreach (preg_split('/\s+/u', mb_substr($query->search, 0, 100), -1, PREG_SPLIT_NO_EMPTY) ?: [] as $i => $word) {
-                if ($i >= 6) {
-                    break;
-                }
+            foreach (TransactionQuery::words($query->search) as $i => $word) {
                 $param = 'w'.$i;
+                $receiptIds = $query->wordIds[$i] ?? [];
                 $text = sprintf(
                     '(u.zweck LIKE :%1$s OR u.zweck2 LIKE :%1$s OR u.zweck3 LIKE :%1$s OR u.empfaenger_name LIKE :%1$s
-                      OR u.empfaenger_konto LIKE :%1$s OR u.kommentar LIKE :%1$s OR u.art LIKE :%1$s)',
+                      OR u.empfaenger_konto LIKE :%1$s OR u.kommentar LIKE :%1$s OR u.art LIKE :%1$s%2$s)',
                     $param,
+                    [] === $receiptIds ? '' : ' OR u.id IN (:'.$param.'ids)',
                 );
+                if ([] !== $receiptIds) {
+                    $qb->setParameter($param.'ids', $receiptIds, ArrayParameterType::INTEGER);
+                }
                 // Beträge: "44,90", "-44,90", ">100", "100-200" (siehe AmountTerm)
                 $amount = AmountTerm::parse($word);
                 if (null === $amount) {

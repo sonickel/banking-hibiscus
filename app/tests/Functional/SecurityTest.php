@@ -51,7 +51,7 @@ final class SecurityTest extends WebTestCase
 
     public function testAnonymousIsSentToLogin(): void
     {
-        foreach (['/', '/umsaetze', '/umsaetze/1', '/bankzugang', '/sicherheit/zwei-faktor'] as $path) {
+        foreach (['/', '/umsaetze', '/umsaetze/1', '/belege', '/belege/1/pdf', '/bankzugang', '/sicherheit/zwei-faktor'] as $path) {
             $this->client->request('GET', $path);
             self::assertResponseRedirects('/login', 302, $path);
         }
@@ -124,5 +124,52 @@ final class SecurityTest extends WebTestCase
         foreach ($routes as $name => $route) {
             self::assertDoesNotMatchRegularExpression('/ueberweis|transfer|lastschrift|payment|zahlung/i', $name.' '.$route->getPath());
         }
+    }
+
+    private function agentToken(): string
+    {
+        $db = static::getContainer()->get(EntityManagerInterface::class)->getConnection();
+        $db->executeStatement('DROP TABLE IF EXISTS agent_token');
+        $db->executeStatement('CREATE TABLE agent_token (id INT AUTO_INCREMENT NOT NULL, name VARCHAR(60) NOT NULL, token_hash CHAR(64) NOT NULL,
+            created_at DATETIME NOT NULL, last_used_at DATETIME DEFAULT NULL, revoked_at DATETIME DEFAULT NULL, PRIMARY KEY (id))');
+
+        return static::getContainer()->get(\App\Receipt\AgentTokenRepository::class)->create('Test');
+    }
+
+    public function testAgentApiNeedsValidToken(): void
+    {
+        $token = $this->agentToken();
+        $this->client->request('GET', '/api/agent/ping');
+        self::assertResponseStatusCodeSame(401);
+        $this->client->request('GET', '/api/agent/ping', server: ['HTTP_AUTHORIZATION' => 'Bearer bka_'.str_repeat('0', 48)]);
+        self::assertResponseStatusCodeSame(401);
+        $this->client->request('GET', '/api/agent/ping', server: ['HTTP_AUTHORIZATION' => 'Bearer '.$token]);
+        self::assertResponseIsSuccessful();
+        self::assertResponseNotHasCookie('MOCKSESSID');
+    }
+
+    public function testAgentTokenOpensNothingElse(): void
+    {
+        $token = $this->agentToken();
+        foreach (['/umsaetze', '/belege', '/bankzugang'] as $path) {
+            $this->client->request('GET', $path, server: ['HTTP_AUTHORIZATION' => 'Bearer '.$token]);
+            self::assertResponseRedirects('/login', 302, $path);
+        }
+    }
+
+    public function testRevokedAgentTokenIsRejected(): void
+    {
+        $token = $this->agentToken();
+        static::getContainer()->get(\App\Receipt\AgentTokenRepository::class)->revoke(1);
+        $this->client->request('GET', '/api/agent/ping', server: ['HTTP_AUTHORIZATION' => 'Bearer '.$token]);
+        self::assertResponseStatusCodeSame(401);
+    }
+
+    public function testLoggedInUserCannotUseAgentApi(): void
+    {
+        $this->agentToken();
+        $this->client->loginUser($this->createUser(true));
+        $this->client->request('GET', '/api/agent/bookings');
+        self::assertResponseStatusCodeSame(401);
     }
 }
