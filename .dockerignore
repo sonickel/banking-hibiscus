@@ -1,0 +1,10 @@
+.git
+.env
+secrets
+app/vendor
+app/var
+app/public/assets
+app/.phpunit.cache
+app/.env.local
+app/.env.*.local
+docker/hibiscus/*.part

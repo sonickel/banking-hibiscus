@@ -1,0 +1,43 @@
+#!/bin/bash
+# Tägliches, verschlüsseltes Backup (MariaDB-Dump + Jameica-Verzeichnis mit Wallet) nach /backup.
+# Die Datei wird erst unter .part geschrieben und dann umbenannt, damit OpenCloud nie halbe Dateien synchronisiert.
+set -uo pipefail
+TARGET=/backup
+PASS="${BACKUP_PASSPHRASE_FILE:-/run/secrets/backup_passphrase}"
+HOUR="${BACKUP_HOUR:-3}"
+KEEP="${BACKUP_KEEP:-14}"
+OWNER="${BACKUP_UID:-1000}:${BACKUP_GID:-1000}"
+export GNUPGHOME="$(mktemp -d)"
+
+run_backup() {
+  local ts out tmp
+  ts=$(date +%Y%m%d-%H%M%S)
+  out="$TARGET/banking-$ts.tar.gpg"
+  tmp=$(mktemp -d)
+  trap 'rm -rf "$tmp"' RETURN
+  mariadb-dump --socket=/run/mysqld/mysqld.sock --single-transaction --routines \
+    --databases hibiscus app >"$tmp/db.sql" || { echo "[backup] Dump fehlgeschlagen"; return 1; }
+  tar -C "${DATA_DIR:-/data}" -cf - jameica -C "$tmp" db.sql \
+    | gpg --batch --yes --quiet --pinentry-mode loopback --passphrase-file "$PASS" \
+          --symmetric --cipher-algo AES256 -o "$out.part" \
+    || { echo "[backup] Verschlüsselung fehlgeschlagen"; rm -f "$out.part"; return 1; }
+  mv -f "$out.part" "$out"
+  chown "$OWNER" "$out" 2>/dev/null || true
+  chmod 600 "$out"
+  echo "[backup] geschrieben: $(basename "$out")"
+  ls -1t "$TARGET"/banking-*.tar.gpg 2>/dev/null | tail -n +$((KEEP + 1)) | xargs -r rm -f
+}
+
+if [ "${1:-}" = "now" ]; then run_backup; exit $?; fi
+
+if [ ! -d "$TARGET" ] || [ ! -s "$PASS" ]; then
+  echo "[backup] abgeschaltet (kein /backup oder kein Backup-Passwort)"; exec sleep infinity
+fi
+last=""
+while true; do
+  today=$(date +%F)
+  if [ "$(date +%-H)" -ge "$HOUR" ] && [ "$last" != "$today" ]; then
+    run_backup && last="$today"
+  fi
+  sleep 600
+done

@@ -1,0 +1,9 @@
+#!/bin/bash
+# Symfony-Konsole mit der Konfiguration des Containers, immer als www-data.
+# Beispiel: docker compose exec banking console app:user:create andreas
+set -euo pipefail
+run='set -a; . /etc/banking/app.env; set +a; cd /srv/app; exec php bin/console "$@"'
+if [ "$(id -u)" = "0" ]; then
+  exec setpriv --reuid=www-data --regid=www-data --init-groups bash -c "$run" console "$@"
+fi
+exec bash -c "$run" console "$@"

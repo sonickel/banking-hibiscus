@@ -1,0 +1,35 @@
+{% extends 'base.html.twig' %}
+{% import '_icons.html.twig' as ui %}
+{% block title %}Anmelden{% endblock %}
+{% block body_class %}auth{% endblock %}
+
+{% block body %}
+<main class="auth-card">
+    <div class="auth-brand">{{ ui.icon('bank') }}<span>Banking</span></div>
+    <h1>Anmelden</h1>
+    <p class="muted">Deine Konten, nur lesend.</p>
+
+    {% if error %}
+        <div class="flash flash-error" role="alert">
+            {% if error.messageKey starts with 'Too many' %}
+                Zu viele Versuche. Bitte in ein paar Minuten erneut versuchen.
+            {% else %}
+                Benutzername oder Passwort ist falsch.
+            {% endif %}
+        </div>
+    {% endif %}
+
+    <form method="post" action="{{ path('app_login') }}" class="stack">
+        <label class="field">
+            <span>Benutzername</span>
+            <input type="text" name="_username" value="{{ last_username }}" autocomplete="username" required autofocus>
+        </label>
+        <label class="field">
+            <span>Passwort</span>
+            <input type="password" name="_password" autocomplete="current-password" required>
+        </label>
+        <input type="hidden" name="_csrf_token" value="{{ csrf_token('authenticate') }}">
+        <button class="btn btn-primary btn-block" type="submit">Weiter</button>
+    </form>
+</main>
+{% endblock %}

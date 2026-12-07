@@ -1,0 +1,7 @@
+# yaml-language-server: $schema=../schema.json
+rate_limiter:
+    # Versuche für den Zwei-Faktor-Code (Anmeldung und Einrichtung)
+    two_factor:
+        policy: sliding_window
+        limit: 5
+        interval: '15 minutes'

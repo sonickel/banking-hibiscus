@@ -1,0 +1,135 @@
+{% extends 'layout.html.twig' %}
+{% import '_icons.html.twig' as ui %}
+{% import '_money.html.twig' as m %}
+{% block title %}Umsätze{% endblock %}
+{% block heading %}Umsätze{% endblock %}
+{% block subheading %}<p class="muted">{{ result.total|number_format(0, ',', '.') }} {{ result.total == 1 ? 'Umsatz' : 'Umsätze' }}{% if query.from or query.to %} · {{ query.from ? query.from|date('d.m.Y') : '…' }} – {{ query.to ? query.to|date('d.m.Y') : '…' }}{% endif %}</p>{% endblock %}
+
+{% block content %}
+{% set all_accounts = query.accountId is null %}
+{% set base = app.request.query.all|filter((v, k) => k not in ['seite', 'sort', 'dir']) %}
+
+<form class="toolbar" method="get" role="search" data-autosubmit>
+    <label class="pill pill-select">
+        <span class="sr-only">Konto</span>
+        {{ ui.icon('wallet') }}
+        <select name="konto">
+            <option value="">Alle Konten ({{ counts|reduce((c, n) => c + n, 0)|number_format(0, ',', '.') }})</option>
+            {% for a in accounts %}
+                <option value="{{ a.id }}" {{ query.accountId == a.id ? 'selected' }}>{{ a.bezeichnung ?: a.name }} {{ a.iban ? '…' ~ a.iban|slice(-4) }} ({{ (counts[a.id] ?? 0)|number_format(0, ',', '.') }})</option>
+            {% endfor %}
+        </select>
+    </label>
+    <label class="pill pill-select">
+        <span class="sr-only">Zeitraum</span>
+        {{ ui.icon('calendar') }}
+        <select name="zeitraum" data-period>
+            {% for key, label in periods %}
+                {% if key == 'naechster-monat' or key == 'frei' %}<option disabled>──────────</option>{% endif %}
+                <option value="{{ key }}" {{ query.period == key ? 'selected' }}>{{ label }}</option>
+            {% endfor %}
+        </select>
+    </label>
+    <label class="pill pill-select">
+        <span class="sr-only">Einträge</span>
+        {{ ui.icon('filter') }}
+        <select name="richtung">
+            <option value="">Alle Einträge</option>
+            <option value="in" {{ query.direction == 'in' ? 'selected' }}>Nur Eingänge</option>
+            <option value="out" {{ query.direction == 'out' ? 'selected' }}>Nur Ausgänge</option>
+        </select>
+    </label>
+    <label class="pill pill-search">
+        <span class="sr-only">Stichwortsuche</span>
+        {{ ui.icon('search') }}
+        <input type="search" name="q" value="{{ query.search }}" placeholder="Stichwort oder Betrag, z. B. 44,90 oder >100" title="Text oder Betrag: 44,90 genau, -44,90 nur Ausgänge, 44 = 44,00 bis 44,99, >100, <50, 100-200" maxlength="100">
+    </label>
+    <div class="custom-range" {{ query.period != 'frei' ? 'hidden' }} data-custom-range>
+        <label>von <input type="date" name="von" value="{{ query.period == 'frei' and query.from ? query.from|date('Y-m-d') }}"></label>
+        <label>bis <input type="date" name="bis" value="{{ query.period == 'frei' and query.to ? query.to|date('Y-m-d') }}"></label>
+    </div>
+    {% if query.sort != 'datum' or query.dir != 'desc' %}
+        <input type="hidden" name="sort" value="{{ query.sort }}"><input type="hidden" name="dir" value="{{ query.dir }}">
+    {% endif %}
+    <button class="btn btn-primary btn-sm" type="submit" data-nojs>Anzeigen</button>
+    {% if app.request.query.count > 0 %}
+        <a class="btn btn-ghost btn-sm" href="{{ path('app_transactions') }}">Filter zurücksetzen</a>
+    {% endif %}
+</form>
+
+{% macro th(label, key, query, base, cls = '') %}
+    {%- set active = query.sort == key -%}
+    {%- set next = active and query.dir == 'desc' ? 'asc' : 'desc' -%}
+    <th class="{{ cls }}" {% if active %}aria-sort="{{ query.dir == 'asc' ? 'ascending' : 'descending' }}"{% endif %}>
+        <a href="{{ path('app_transactions', base|merge({sort: key, dir: next})) }}">{{ label }}<span class="sort-ind" aria-hidden="true">{{ active ? (query.dir == 'asc' ? '▲' : '▼') }}</span></a>
+    </th>
+{%- endmacro %}
+
+<section class="card table-card">
+    {% if result.items is empty %}
+        <div class="empty"><p><strong>Keine Umsätze gefunden.</strong></p><p class="muted">Ändere den Zeitraum oder die Suche.</p></div>
+    {% else %}
+        <div class="table-wrap">
+            <table class="tx-table" data-select-table>
+                <thead>
+                    <tr>
+                        <th class="col-check"><input type="checkbox" aria-label="Alle auf dieser Seite auswählen" data-select-all></th>
+                        {{ _self.th('Datum', 'datum', query, base, 'col-date') }}
+                        {{ _self.th('Empfänger / Auftraggeber', 'name', query, base, 'col-name') }}
+                        {{ _self.th('Verwendungszweck', 'zweck', query, base, 'col-purpose') }}
+                        {% if all_accounts %}{{ _self.th('Konto', 'konto', query, base, 'col-account') }}{% endif %}
+                        {{ _self.th('Betrag', 'betrag', query, base, 'col-amount') }}
+                        <th class="col-amount col-balance">Stand</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for t in result.items %}
+                        {% set pending = (t.flags ?? 0) b-and 2 %}
+                        <tr class="{{ pending ? 'is-pending' }}" data-amount="{{ (t.betrag * 100)|round }}">
+                            <td class="col-check"><input type="checkbox" aria-label="Umsatz auswählen" data-select></td>
+                            <td class="col-date"><time datetime="{{ t.datum }}">{{ t.datum|date('d.m.Y') }}</time>{% if pending %}<span class="tag">vorgemerkt</span>{% endif %}</td>
+                            <td class="col-name"><span class="name">{{ t.empfaenger_name ?: (t.art ?: 'Buchung') }}</span>{% if t.empfaenger_name and t.art %}<span class="sub">{{ t.art }}</span>{% endif %}</td>
+                            {% set purpose = t.zweck_full %}
+                            <td class="col-purpose"><span class="purpose" title="{{ purpose }}">{{ purpose }}</span></td>
+                            {% if all_accounts %}<td class="col-account">{{ t.konto_bezeichnung ?: t.konto_name }}</td>{% endif %}
+                            <td class="col-amount">{{ m.amount(t.betrag, t.waehrung, true) }}</td>
+                            <td class="col-amount col-balance">{{ t.saldo is not null ? m.amount(t.saldo, t.waehrung) }}</td>
+                        </tr>
+                    {% endfor %}
+                </tbody>
+                <tfoot>
+                    <tr>
+                        <td colspan="{{ all_accounts ? 5 : 4 }}" class="foot-label">
+                            Summe aller {{ result.total|number_format(0, ',', '.') }} Treffer
+                            <span class="muted">· Eingänge {{ m.amount(result.income, 'EUR', true) }} · Ausgänge {{ m.amount(result.expense) }}</span>
+                        </td>
+                        <td class="col-amount">{{ m.amount(result.income + result.expense, 'EUR', true) }}</td>
+                        <td></td>
+                    </tr>
+                </tfoot>
+            </table>
+        </div>
+
+        {% if result.pages > 1 %}
+            {% set params = app.request.query.all|filter((v, k) => k != 'seite') %}
+            <nav class="pager" aria-label="Seiten">
+                {% if result.page > 1 %}
+                    <a class="btn btn-ghost btn-sm" href="{{ path('app_transactions', params|merge({seite: result.page - 1})) }}">← Zurück</a>
+                {% else %}<span></span>{% endif %}
+                <span class="muted">Seite {{ result.page }} von {{ result.pages }}</span>
+                {% if result.page < result.pages %}
+                    <a class="btn btn-ghost btn-sm" href="{{ path('app_transactions', params|merge({seite: result.page + 1})) }}">Weiter →</a>
+                {% else %}<span></span>{% endif %}
+            </nav>
+        {% endif %}
+    {% endif %}
+</section>
+
+<div class="selection-bar" role="status" aria-live="polite" hidden data-selection-bar>
+    <span class="sel-count" data-sel-count></span>
+    <span class="sel-part">Eingänge <strong class="amount pos" data-sel-in></strong></span>
+    <span class="sel-part">Ausgänge <strong class="amount neg" data-sel-out></strong></span>
+    <span class="sel-total">Saldo <strong class="amount" data-sel-sum></strong></span>
+    <button class="btn btn-ghost btn-sm" type="button" data-sel-clear>Auswahl aufheben</button>
+</div>
+{% endblock %}

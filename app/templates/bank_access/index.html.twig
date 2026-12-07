@@ -1,0 +1,58 @@
+{% extends 'layout.html.twig' %}
+{% import '_icons.html.twig' as ui %}
+{% block title %}Bankzugang{% endblock %}
+{% block heading %}Bankzugang{% endblock %}
+{% block subheading %}<p class="muted">Einrichtung der Banken und TAN-Freigabe, direkt in Hibiscus.</p>{% endblock %}
+{% block body_class %}{{ mode.isGui ? 'bank-gui' }}{% endblock %}
+
+{% block actions %}
+    {% if mode.isGui %}
+        <form method="post" action="{{ path('app_bank_access_close') }}">
+            <input type="hidden" name="_csrf_token" value="{{ csrf_token('bank_access') }}">
+            <button class="btn btn-primary" type="submit">Fertig, zurück in den Hintergrund</button>
+        </form>
+    {% endif %}
+{% endblock %}
+
+{% block content %}
+<div data-bankmode="{{ mode.mode }}" data-status-url="{{ path('app_bank_access_status') }}"></div>
+
+{% if mode.isGui %}
+    <p class="muted small">Das Fenster schließt sich automatisch um {{ mode.guiEndsAt|date('H:i') }} Uhr. Bitte im Hibiscus-Fenster keine Überweisungen anlegen; diese App ist nur zum Abrufen gedacht.</p>
+    <div class="vnc-frame">
+        <iframe src="/vnc/vnc.html?autoconnect=1&amp;reconnect=1&amp;resize=scale&amp;path=vnc/websockify&amp;show_dot=1" title="Hibiscus"></iframe>
+    </div>
+{% elseif mode.mode == 'switching' %}
+    <section class="card empty">
+        <div class="spinner" aria-hidden="true"></div>
+        <p><strong>Hibiscus wird umgeschaltet …</strong></p>
+        <p class="muted">Die Seite aktualisiert sich von selbst.</p>
+    </section>
+{% else %}
+    <section class="card">
+        <div class="status-line">
+            <span class="dot {{ mode.mode == 'server' ? 'ok' : 'warn' }}"></span>
+            {% if mode.mode == 'server' %}
+                Hibiscus läuft im Hintergrund und ruft die Umsätze automatisch ab.
+            {% else %}
+                Status von Hibiscus unbekannt (läuft die App außerhalb des Containers?).
+            {% endif %}
+        </div>
+        <h2>Wann brauchst du das?</h2>
+        <ul class="checklist">
+            <li><strong>Einmalig:</strong> Sparkasse und MLP als Bankzugang (PIN/TAN) in Hibiscus anlegen.</li>
+            <li><strong>Etwa alle 90 Tage:</strong> wenn die Bank für den Umsatzabruf wieder eine pushTAN verlangt und der Hintergrund-Abruf das nicht selbst schafft.</li>
+        </ul>
+        <p class="muted">Dafür wird der Hintergrund-Dienst kurz angehalten und dieselbe Hibiscus-Installation mit Fenster hier im Browser gezeigt. Alles, was du dort einrichtest, nutzt der Hintergrund-Dienst danach weiter. Die Bank-PIN liegt nur verschlüsselt im Hibiscus-Wallet, nie in dieser App.</p>
+        <form class="actions-row" method="post" action="{{ path('app_bank_access_open') }}">
+            <input type="hidden" name="_csrf_token" value="{{ csrf_token('bank_access') }}">
+            <button class="btn btn-primary" type="submit" {{ mode.mode != 'server' ? 'disabled' }}>{{ ui.icon('key') }} Bankzugang freigeben</button>
+        </form>
+    </section>
+    <section class="card">
+        <h2>PIN für den automatischen Abruf</h2>
+        <p class="muted">Der Hintergrund-Dienst hat ein eigenes Wallet. Damit er alle paar Stunden selbst abrufen kann, trägst du die PIN dort einmal pro Bankzugang ein (unter „Bank-Zugänge“, PIN/TAN-Konfiguration bearbeiten). Die Seite gehört zu Hibiscus und ist nur mit deinem Login erreichbar.</p>
+        <p class="actions-row"><a class="btn" href="/hibiscus/passports.html" target="_blank" rel="noopener" {{ mode.mode != 'server' ? 'aria-disabled="true"' }}>Hibiscus-Verwaltung öffnen</a></p>
+    </section>
+{% endif %}
+{% endblock %}

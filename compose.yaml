@@ -1,0 +1,62 @@
+# Banking (nur lesend) - ein Container mit Hibiscus Payment Server, MariaDB und Web-App.
+# Läuft mit Docker Compose, Podman Compose oder Kiri.
+#   1. cp .env.example .env   (Pfade anpassen)
+#   2. scripts/hibiscus-download.sh
+#   3. Passwörter in secrets/ anlegen (siehe README)
+#   4. docker compose up -d --build
+name: banking
+
+services:
+  banking:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile
+      args:
+        HIBISCUS_VERSION: ${HIBISCUS_VERSION:-2.12.2}
+        HIBISCUS_SHA256: ${HIBISCUS_SHA256:?HIBISCUS_SHA256 fehlt - scripts/hibiscus-download.sh ausführen}
+    image: banking-hibiscus:local
+    container_name: banking
+    restart: unless-stopped
+    ports:
+      # Standard: nur auf diesem Rechner erreichbar.
+      - "${BIND_ADDRESS:-127.0.0.1}:${HTTP_PORT:-8080}:8080"
+    environment:
+      TZ: Europe/Berlin
+      PUBLIC_URL: ${PUBLIC_URL:-http://localhost:8080}
+      HIBISCUS_HEAP: ${HIBISCUS_HEAP:-384m}
+      HIBISCUS_AUTO_SYNC: ${HIBISCUS_AUTO_SYNC:-false}
+      HIBISCUS_SYNC_MINUTES: ${HIBISCUS_SYNC_MINUTES:-360}
+      HIBISCUS_PUSHTAN_WAIT: ${HIBISCUS_PUSHTAN_WAIT:-120}
+      BANK_GUI_MAX_MINUTES: ${BANK_GUI_MAX_MINUTES:-30}
+      BACKUP_HOUR: ${BACKUP_HOUR:-3}
+      BACKUP_KEEP: ${BACKUP_KEEP:-14}
+      BACKUP_UID: ${BACKUP_UID:-1000}
+      BACKUP_GID: ${BACKUP_GID:-1000}
+    volumes:
+      - ${DATA_DIR:-banking-data}:/data
+      - ${BACKUP_DIR:?BACKUP_DIR in .env setzen}:/backup
+    secrets:
+      - jameica_master
+      - backup_passphrase
+    mem_limit: ${MEM_LIMIT:-1536m}
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    cap_add:
+      # Nötig, damit der Start als root Dateirechte setzen und Dienste als eigene Benutzer starten kann.
+      - CHOWN
+      - DAC_OVERRIDE
+      - FOWNER
+      - SETUID
+      - SETGID
+      - KILL
+
+secrets:
+  jameica_master:
+    file: ./secrets/jameica_master
+  backup_passphrase:
+    file: ./secrets/backup_passphrase
+
+volumes:
+  banking-data:

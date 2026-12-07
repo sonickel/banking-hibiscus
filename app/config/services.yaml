@@ -1,0 +1,24 @@
+# yaml-language-server: $schema=../vendor/symfony/dependency-injection/Loader/schema/services.schema.json
+parameters:
+
+services:
+    _defaults:
+        autowire: true
+        autoconfigure: true
+        bind:
+            $bankModeDir: '%env(resolve:BANKMODE_DIR)%'
+            $bankModeStateFile: '%env(resolve:BANKMODE_STATE_FILE)%'
+
+    App\:
+        resource: '../src/'
+        exclude:
+            - '../src/Kernel.php'
+            - '../src/Entity/'
+
+    App\Security\SecretBox:
+        arguments:
+            $base64Key: '%env(APP_ENCRYPTION_KEY)%'
+
+    App\Hibiscus\HibiscusReader:
+        arguments:
+            $connection: '@doctrine.dbal.hibiscus_connection'

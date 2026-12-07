@@ -1,0 +1,10 @@
+#!/bin/bash
+# setprop <datei> <schlüssel> <wert>: setzt einen Eintrag in einer Java-Properties-Datei.
+set -euo pipefail
+f="$1"; k="$2"; v="$3"
+ek=$(printf '%s' "$k" | sed 's/[.[\*^$/]/\\&/g')
+if grep -qE "^${ek}=" "$f"; then
+  sed -i -E "s|^${ek}=.*|${k}=${v}|" "$f"
+else
+  printf '%s=%s\n' "$k" "$v" >>"$f"
+fi

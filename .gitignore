@@ -50,3 +50,10 @@
 
 # Embedded web-server pid file
 /.web-server-pid
+
+# Banking
+/.env
+/secrets/*
+!/secrets/.gitkeep
+/docker/hibiscus/*.zip
+/docker/hibiscus/*.part

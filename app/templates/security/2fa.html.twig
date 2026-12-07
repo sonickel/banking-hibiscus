@@ -1,0 +1,29 @@
+{% extends 'base.html.twig' %}
+{% import '_icons.html.twig' as ui %}
+{% block title %}Bestätigungscode{% endblock %}
+{% block body_class %}auth{% endblock %}
+
+{% block body %}
+<main class="auth-card">
+    <div class="auth-brand">{{ ui.icon('shield') }}<span>Zwei-Faktor</span></div>
+    <h1>Bestätigungscode</h1>
+    <p class="muted">Gib den 6-stelligen Code aus deiner Authenticator-App ein.</p>
+
+    {% if authenticationError %}
+        <div class="flash flash-error" role="alert">Der Code stimmt nicht oder ist abgelaufen.</div>
+    {% endif %}
+
+    <form class="stack" action="{{ checkPathUrl ? checkPathUrl : path(checkPathRoute) }}" method="post">
+        <label class="field">
+            <span>Code</span>
+            <input class="code-input" id="_auth_code" type="text" name="{{ authCodeParameterName }}"
+                   autocomplete="one-time-code" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" required autofocus>
+        </label>
+        {% if isCsrfProtectionEnabled %}
+            <input type="hidden" name="{{ csrfParameterName }}" value="{{ csrf_token(csrfTokenId) }}">
+        {% endif %}
+        <button class="btn btn-primary btn-block" type="submit">Anmelden</button>
+    </form>
+    <p class="auth-foot"><a href="{{ logoutPath }}">Abbrechen</a></p>
+</main>
+{% endblock %}

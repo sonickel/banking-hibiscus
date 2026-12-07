@@ -1,0 +1,22 @@
+# yaml-language-server: $schema=../schema.json
+framework:
+    secret: '%env(APP_SECRET)%'
+
+    session:
+        isolate_attributes: true
+        name: BANKSESS
+        # Eigene Ablage im App-Verzeichnis (php-fpm darf wegen open_basedir nur dort schreiben)
+        handler_id: session.handler.native_file
+        save_path: '%kernel.project_dir%/var/sessions'
+        cookie_secure: auto
+        cookie_httponly: true
+        cookie_samesite: strict
+        # Sitzung endet nach 30 Minuten ohne Aktivität
+        gc_maxlifetime: 1800
+        cookie_lifetime: 0
+
+when@test:
+    framework:
+        test: true
+        session:
+            storage_factory_id: session.storage.factory.mock_file

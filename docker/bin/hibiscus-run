@@ -1,0 +1,57 @@
+#!/bin/bash
+# Startet Jameica/Hibiscus aus derselben Installation und demselben Arbeitsverzeichnis,
+# entweder als Server ohne Oberfläche ("server") oder mit Fenster auf dem virtuellen Bildschirm ("gui").
+set -euo pipefail
+MODE="${1:?server|gui}"
+H="${HIBISCUS_HOME:-/opt/hibiscus-server}"
+WORKDIR="${DATA_DIR:-/data}/jameica"
+
+# Auf die Datenbank warten (Hibiscus bricht sonst beim Start ab).
+for i in $(seq 1 60); do
+  mariadb-admin --socket=/run/mysqld/mysqld.sock ping >/dev/null 2>&1 && break
+  sleep 1
+done
+
+JAVA_OPTS=(
+  "-Xmx${HIBISCUS_HEAP:-384m}"
+  -XX:+UseSerialGC
+  -XX:MaxMetaspaceSize=160m
+  -Djava.net.preferIPv4Stack=true
+  -Duser.timezone=Europe/Berlin
+)
+ARGS=(-f "$WORKDIR" -w /run/hibiscus/master.pw)
+
+# Nur lesen: Sende-Optionen der Synchronisierung (fällige SEPA-Überweisungen/-Lastschriften absenden,
+# Daueraufträge abgleichen) vor jedem Start für alle Konten und als Standard abschalten.
+# Hibiscus speichert sie als sync.konto.<id|default>.<option> in den Plugin-Einstellungen.
+P="$WORKDIR/cfg/de.willuhn.jameica.hbci.HBCI.properties"
+if [ -f "$P" ]; then
+  sed -i -E '/^sync\.konto\.[^.=]+\.(uebforeign|sepalast|sepadauer)=/d' "$P"
+fi
+for o in uebforeign sepalast sepadauer; do
+  printf 'sync.konto.default.%s=false\n' "$o" >> "$P"
+done
+for id in $(grep -oE '^sync\.konto\.[0-9]+\.' "$P" 2>/dev/null | cut -d. -f3 | sort -u); do
+  for o in uebforeign sepalast sepadauer; do
+    printf 'sync.konto.%s.%s=false\n' "$id" "$o" >> "$P"
+  done
+done
+
+case "$MODE" in
+  server)
+    cd "$H"
+    # stdin leer: Fragt hbci4java im Server doch einmal auf der Konsole nach (z. B. Passwort einer
+    # Bankzugangs-Datei, die nicht der Server selbst angelegt hat), bricht der Vorgang mit Fehler ab,
+    # statt den ganzen Server beim Start für immer anzuhalten.
+    exec java "${JAVA_OPTS[@]}" -jar jameica-linux64.jar -d -n "${ARGS[@]}" </dev/null
+    ;;
+  gui)
+    # Nur das Plugin "hibiscus", ohne Payment Server (siehe Dockerfile, /opt/hibiscus-gui).
+    cd /opt/hibiscus-gui
+    export DISPLAY="${DISPLAY:-:1}"
+    for i in $(seq 1 30); do [ -S /tmp/.X11-unix/X1 ] && break; sleep 0.5; done
+    export GDK_BACKEND=x11 SWT_GTK3=1 NO_AT_BRIDGE=1
+    exec java "${JAVA_OPTS[@]}" -jar jameica-linux64.jar "${ARGS[@]}"
+    ;;
+  *) echo "unbekannter Modus: $MODE" >&2; exit 2 ;;
+esac

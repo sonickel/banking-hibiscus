@@ -1,0 +1,16 @@
+#!/bin/bash
+# websockify für noVNC über Unix-Sockets. Läuft als hibiscus.
+# websockify legt seinen Socket selbst mit 0600/0660 und Gruppe hibiscus an. Den Zugriff regelt das
+# Verzeichnis /run/vnc (0750 hibiscus:caddy): nur hibiscus und Caddy kommen überhaupt hinein.
+# Deshalb darf der Socket selbst 0666 sein. (setgid auf dem Verzeichnis greift nicht, weil der
+# Container ohne CAP_FSETID läuft.)
+set -uo pipefail
+SOCK=/run/vnc/websockify.sock
+rm -f "$SOCK"
+/usr/bin/websockify --web /usr/share/novnc --unix-listen="$SOCK" --unix-target=/run/vnc/x11vnc.sock &
+pid=$!
+trap 'kill -TERM "$pid" 2>/dev/null; wait "$pid"' TERM INT
+for i in $(seq 1 50); do [ -S "$SOCK" ] && break; sleep 0.1; done
+chmod 0666 "$SOCK" || echo "[vnc-proxy] Rechte für $SOCK konnten nicht gesetzt werden"
+echo "[vnc-proxy] $(stat -c '%A %U:%G' "$SOCK")"
+wait "$pid"
