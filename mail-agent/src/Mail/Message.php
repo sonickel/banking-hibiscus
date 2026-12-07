@@ -66,13 +66,15 @@ final class Message
             }
         }
 
+        $fix = static fn (string $v): string => mb_scrub($v, 'UTF-8');
+
         return new self(
             messageId: trim((string) $msg->getHeaderValue('Message-ID'), '<> '),
-            subject: trim((string) $msg->getHeaderValue('Subject')),
+            subject: $fix(trim((string) $msg->getHeaderValue('Subject'))),
             fromEmail: $email,
-            fromName: $name,
+            fromName: $fix($name),
             date: $date,
-            text: self::clean($text),
+            text: $fix(self::clean($text)),
             pdfs: $pdfs,
         );
     }

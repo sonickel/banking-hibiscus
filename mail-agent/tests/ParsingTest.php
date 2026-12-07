@@ -68,6 +68,15 @@ final class ParsingTest extends TestCase
         self::assertSame('Visa', $h['payment_method']);
     }
 
+    public function testAmazonSubjectWithGermanQuotesStaysValidUtf8(): void
+    {
+        $m = self::message('bestellbestaetigung@amazon.de', 'Bestellt: „BROTECT Anti-Spy Schutzfolie…“', 'Bestellnr. 302-1234567-7654321');
+        $h = Hints::from($m, []);
+        self::assertSame('BROTECT Anti-Spy Schutzfolie', $h['items'][0]['name']);
+        self::assertTrue(mb_check_encoding($h['items'][0]['name'], 'UTF-8'));
+        self::assertNotFalse(json_encode($h, JSON_THROW_ON_ERROR));
+    }
+
     public function testPaypalHints(): void
     {
         $m = self::message('service@paypal.de', 'Ihr Zahlungsbeleg für Microsoft Payments', "Sie haben eine Zahlung an Microsoft Payments gesendet.\nTransaktionscode: 7XK12345AB678901C\nBetrag: 119,44 €");

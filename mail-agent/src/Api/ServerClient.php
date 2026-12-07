@@ -31,7 +31,10 @@ final class ServerClient
     /** @param array<string, mixed> $receipt @return array{id: int, status: string} */
     public function sendReceipt(array $receipt): array
     {
-        return $this->request('POST', '/api/agent/receipts', ['json' => $receipt])->toArray();
+        // Kaputte Zeichen aus Mails ersetzen statt abbrechen
+        $body = json_encode($receipt, JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE | JSON_THROW_ON_ERROR);
+
+        return $this->request('POST', '/api/agent/receipts', ['body' => $body, 'headers' => ['Content-Type' => 'application/json']])->toArray();
     }
 
     public function uploadPdf(string $mailHash, string $name, string $bytes): void

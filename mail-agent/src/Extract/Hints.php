@@ -44,7 +44,7 @@ final class Hints
             $h['items'] = self::lineItems($m->text);
             // Betreff: Bestellt: „Produkt …“ und 2 weitere Artikel
             if ([] === $h['items'] && preg_match('/(?:Bestellt|Versandt|Zugestellt|Ordered|Shipped)\s*:\s*["„“»]?(.+?)["“”«]?(?:\s+und\s+\d+\s+weitere?r?\s+Artikel|\s+and\s+\d+\s+more\s+items?)?$/iu', $m->subject, $x)) {
-                $h['items'][] = ['name' => trim($x[1], " \"„“”…"), 'qty' => 1, 'price' => null];
+                $h['items'][] = ['name' => (string) preg_replace('/^[\s"„“”»«]+|[\s"„“”»«…]+$/u', '', $x[1]), 'qty' => 1, 'price' => null];
             }
         } elseif (str_contains($m->fromEmail, 'ebay.')) {
             $h['source'] = 'parser:ebay';

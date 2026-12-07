@@ -96,7 +96,8 @@ final class OllamaExtractor
             $res = $this->http->request('POST', $this->url.'/api/chat', [
                 'timeout' => $this->timeout,
                 'max_duration' => $this->timeout,
-                'json' => [
+                'headers' => ['Content-Type' => 'application/json'],
+                'body' => json_encode([
                     'model' => $this->model,
                     'stream' => false,
                     'format' => self::SCHEMA,
@@ -107,7 +108,7 @@ final class OllamaExtractor
                         ['role' => 'system', 'content' => self::PROMPT],
                         ['role' => 'user', 'content' => $context."\n\nE-Mail:\n".$mail],
                     ],
-                ],
+                ], JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE | JSON_THROW_ON_ERROR),
             ])->toArray();
         } catch (\Throwable) {
             return null;
