@@ -1,0 +1,7 @@
+{% extends 'layout.html.twig' %}
+{% block title %}Umsatz{% endblock %}
+{% block heading %}Umsatz{% endblock %}
+{% block actions %}<a class="btn btn-ghost btn-sm" href="{{ path('app_transactions') }}">← Alle Umsätze</a>{% endblock %}
+{% block content %}
+<div class="card detail-page">{% include 'transactions/_detail.html.twig' %}</div>
+{% endblock %}

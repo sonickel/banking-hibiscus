@@ -50,6 +50,25 @@ final class TransactionController extends AbstractController
         ]);
     }
 
+    /**
+     * Alle Details eines Umsatzes. Für den Detailbereich wird nur der Inhalt geliefert,
+     * ohne JavaScript (oder per Direktlink) die ganze Seite.
+     */
+    #[Route('/umsaetze/{id}', name: 'app_transaction_detail', requirements: ['id' => '\d{1,10}'], methods: ['GET'])]
+    public function detail(int $id, Request $request, HibiscusReader $hibiscus): Response
+    {
+        $t = $hibiscus->isAvailable() ? $hibiscus->transaction($id) : null;
+        if (null === $t) {
+            throw $this->createNotFoundException();
+        }
+        $partial = 'fragment' === $request->headers->get('X-Banking-Request');
+
+        $response = $this->render($partial ? 'transactions/_detail.html.twig' : 'transactions/detail.html.twig', ['t' => $t]);
+        $response->headers->set('Vary', 'X-Banking-Request');
+
+        return $response;
+    }
+
     private static function str(mixed $value, int $max): ?string
     {
         if (!\is_string($value)) {

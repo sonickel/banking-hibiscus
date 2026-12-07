@@ -177,6 +177,32 @@ final class HibiscusReader
         ];
     }
 
+    /**
+     * Ein Umsatz mit allen Hibiscus-Feldern und den Daten des Kontos (für den Detailbereich).
+     *
+     * @return array<string, mixed>|null
+     */
+    public function transaction(int $id): ?array
+    {
+        $row = $this->connection->fetchAssociative(
+            'SELECT u.*, k.bezeichnung AS konto_bezeichnung, k.name AS konto_name, k.iban AS konto_iban,
+                    k.kontonummer AS konto_nummer, k.blz AS konto_blz, k.bic AS konto_bic, k.waehrung,
+                    t.name AS kategorie
+               FROM umsatz u
+               JOIN konto k ON k.id = u.konto_id
+          LEFT JOIN umsatztyp t ON t.id = u.umsatztyp_id
+              WHERE u.id = :id',
+            ['id' => $id],
+            ['id' => ParameterType::INTEGER],
+        );
+        if (false === $row) {
+            return null;
+        }
+        $row['zweck_full'] = self::joinPurpose($row);
+
+        return $row;
+    }
+
     /** @return list<array<string, mixed>> */
     public function latestTransactions(int $limit = 8): array
     {

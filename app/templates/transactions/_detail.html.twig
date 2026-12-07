@@ -1,0 +1,63 @@
+{% import '_money.html.twig' as m %}
+{% set pending = (t.flags ?? 0) b-and 2 %}
+{% macro field(label, value, mono = false) %}
+    {%- if value is not same as(null) and value != '' -%}
+        <div class="field"><dt>{{ label }}</dt><dd{{ mono ? ' class="mono"' }}>{{ value }}</dd></div>
+    {%- endif -%}
+{% endmacro %}
+<article class="detail" data-detail-id="{{ t.id }}">
+    <header class="detail-head">
+        <p class="detail-date">
+            <time datetime="{{ t.datum }}">{{ t.datum|date('d.m.Y') }}</time>
+            {% if pending %}<span class="tag">vorgemerkt</span>{% endif %}
+        </p>
+        <h2 class="detail-name">{{ t.empfaenger_name ?: (t.art ?: 'Buchung') }}</h2>
+        {% if t.empfaenger_name2 %}<p class="muted">{{ t.empfaenger_name2 }}</p>{% endif %}
+        <p class="detail-amount">{{ m.amount(t.betrag, t.waehrung, true) }}</p>
+        {% if t.art %}<p class="muted">{{ t.art }}</p>{% endif %}
+    </header>
+
+    {% if t.zweck_full %}
+        <section class="detail-section">
+            <h3>Verwendungszweck</h3>
+            <p class="detail-purpose">{{ t.zweck_full }}</p>
+        </section>
+    {% endif %}
+
+    <section class="detail-section">
+        <h3>Buchung</h3>
+        <dl class="fields">
+            {{ _self.field('Buchungstag', t.datum|date('d.m.Y')) }}
+            {{ _self.field('Wertstellung', t.valuta ? t.valuta|date('d.m.Y')) }}
+            {{ _self.field('Saldo danach', t.saldo is not null ? (t.saldo|number_format(2, ',', '.') ~ ' ' ~ (t.waehrung == 'EUR' or not t.waehrung ? '€' : t.waehrung))) }}
+            {{ _self.field('Kategorie (Hibiscus)', t.kategorie) }}
+            {{ _self.field('Notiz (Hibiscus)', t.kommentar) }}
+        </dl>
+    </section>
+
+    <section class="detail-section">
+        <h3>Gegenkonto</h3>
+        <dl class="fields">
+            {{ _self.field('Name', t.empfaenger_name) }}
+            {{ _self.field('IBAN / Konto', t.empfaenger_konto, true) }}
+            {{ _self.field('BIC / BLZ', t.empfaenger_blz, true) }}
+            {{ _self.field('Gläubiger-ID', t.creditorid, true) }}
+            {{ _self.field('Mandatsreferenz', t.mandateid, true) }}
+        </dl>
+        {% if not t.empfaenger_name and not t.empfaenger_konto %}<p class="muted">Keine Angaben von der Bank.</p>{% endif %}
+    </section>
+
+    <section class="detail-section">
+        <h3>Technische Angaben</h3>
+        <dl class="fields">
+            {{ _self.field('Ende-zu-Ende-Referenz', t.endtoendid, true) }}
+            {{ _self.field('Kundenreferenz', t.customerref, true) }}
+            {{ _self.field('Transaktions-ID', t.txid, true) }}
+            {{ _self.field('Primanota', t.primanota, true) }}
+            {{ _self.field('Geschäftsvorfall', t.gvcode ? (t.gvcode ~ (t.addkey ? ' / ' ~ t.addkey)) : null, true) }}
+            {{ _self.field('Purpose-Code', t.purposecode, true) }}
+            {{ _self.field('Konto', (t.konto_bezeichnung ?: t.konto_name) ~ (t.konto_iban ? ' · ' ~ t.konto_iban)) }}
+            {{ _self.field('Hibiscus-ID', t.id, true) }}
+        </dl>
+    </section>
+</article>

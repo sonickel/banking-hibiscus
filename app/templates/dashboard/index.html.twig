@@ -49,6 +49,7 @@
     </div>
 </section>
 
+<div class="dash-grid">
 <section class="card">
     <header class="card-head"><h2>Konten</h2></header>
     {% if accounts is empty %}
@@ -90,4 +91,5 @@
     </header>
     {% include 'transactions/_list.html.twig' with {items: latest} %}
 </section>
+</div>
 {% endblock %}
