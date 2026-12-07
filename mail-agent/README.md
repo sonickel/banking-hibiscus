@@ -8,9 +8,6 @@ Die Mails selbst und die KI bleiben auf dem PC.
 - **KI nur lokal:** Ollama auf `127.0.0.1`. Ohne Ollama arbeitet der Dienst nur mit festen Regeln (Amazon, eBay, PayPal, Rechnungsnummern).
 - **Eigener Schlüssel:** Damit sieht der Dienst nur Buchungen ohne Beleg (Datum, Betrag, Empfänger, Zweck) und kann nur Belege anlegen.
 
-Schneller Lauf ohne KI: `bin/mail-agent run --no-ai` (nur feste Regeln für Amazon, eBay, PayPal und Rechnungsnummern).
-Amazon-Bestellungen gehen noch schneller und vollständiger über den Import der Amazon-Bestellhistorie in der App (Belege).
-
 ## Ablauf
 
 1. `index`: liest neue Mails aus allen Thunderbird-Konten in einen lokalen Index (`var/index.sqlite`): Absender, Datum, Betreff und alle Beträge aus Text und PDF-Anhang. Kein Mailtext. Papierkorb, Spam, Entwürfe und Gesendet werden übersprungen. Dieselbe Mail in mehreren Ordnern (Gmail „Alle Nachrichten“, Umzug zu Mailbox.org) zählt einmal.

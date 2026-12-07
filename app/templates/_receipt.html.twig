@@ -38,11 +38,7 @@
         {% if r.pdf_file %}<a class="link" href="{{ path('app_receipt_pdf', {id: r.id}) }}" target="_blank" rel="noopener">{{ ui.icon('clip') }} {{ r.pdf_name ?: 'Rechnung.pdf' }}</a>{% endif %}
         {% if r.url %}<a class="link" href="{{ r.url }}" target="_blank" rel="noopener noreferrer">{{ ui.icon('external') }} Beim Händler öffnen</a>{% endif %}
     </div>
-    {% if r.source starts with 'import:' %}
-        <p class="muted small receipt-mail">Aus: {{ r.sender }}</p>
-    {% else %}
-        <p class="muted small receipt-mail" title="{{ r.sender }}">Mail: {{ r.subject ?: '(ohne Betreff)' }}{% if r.mail_date %} · {{ r.mail_date|date('d.m.Y') }}{% endif %}</p>
-    {% endif %}
+    <p class="muted small receipt-mail" title="{{ r.sender }}">Mail: {{ r.subject ?: '(ohne Betreff)' }}{% if r.mail_date %} · {{ r.mail_date|date('d.m.Y') }}{% endif %}</p>
     <div class="receipt-actions">
         {% if r.status == 'suggested' and r.umsatz_id %}
             <form method="post" action="{{ path('app_receipt_action', {id: r.id, action: 'bestaetigen'}) }}">
