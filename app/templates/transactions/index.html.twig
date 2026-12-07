@@ -42,7 +42,7 @@
     <label class="pill pill-search">
         <span class="sr-only">Stichwortsuche</span>
         {{ ui.icon('search') }}
-        <input type="search" name="q" value="{{ query.search }}" placeholder="Stichwortsuche …" maxlength="100">
+        <input type="search" name="q" value="{{ query.search }}" placeholder="Stichwort oder Betrag, z. B. 44,90 oder >100" title="Text oder Betrag: 44,90 genau, -44,90 nur Ausgänge, 44 = 44,00 bis 44,99, >100, <50, 100-200" maxlength="100">
     </label>
     <div class="custom-range" {{ query.period != 'frei' ? 'hidden' }} data-custom-range>
         <label>von <input type="date" name="von" value="{{ query.period == 'frei' and query.from ? query.from|date('Y-m-d') }}"></label>

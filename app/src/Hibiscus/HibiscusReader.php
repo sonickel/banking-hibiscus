@@ -100,11 +100,35 @@ final class HibiscusReader
                     break;
                 }
                 $param = 'w'.$i;
-                $qb->andWhere(sprintf(
+                $text = sprintf(
                     '(u.zweck LIKE :%1$s OR u.zweck2 LIKE :%1$s OR u.zweck3 LIKE :%1$s OR u.empfaenger_name LIKE :%1$s
                       OR u.empfaenger_konto LIKE :%1$s OR u.kommentar LIKE :%1$s OR u.art LIKE :%1$s)',
                     $param,
-                ))->setParameter($param, '%'.addcslashes($word, '%_\\').'%');
+                );
+                // Beträge: "44,90", "-44,90", ">100", "100-200" (siehe AmountTerm)
+                $amount = AmountTerm::parse($word);
+                if (null === $amount) {
+                    $qb->andWhere($text)->setParameter($param, '%'.addcslashes($word, '%_\\').'%');
+                    continue;
+                }
+                $cond = [];
+                if (null !== $amount->min) {
+                    $cond[] = 'ABS(u.betrag) >= :'.$param.'min';
+                    $qb->setParameter($param.'min', $amount->min - 0.005);
+                }
+                if (null !== $amount->max) {
+                    $cond[] = 'ABS(u.betrag) <= :'.$param.'max';
+                    $qb->setParameter($param.'max', $amount->max + 0.005);
+                }
+                if (0 !== $amount->sign) {
+                    $cond[] = $amount->sign > 0 ? 'u.betrag > 0' : 'u.betrag < 0';
+                }
+                $where = '('.implode(' AND ', $cond).')';
+                if ($amount->alsoText) {
+                    $where = '('.$where.' OR '.$text.')';
+                    $qb->setParameter($param, '%'.addcslashes($word, '%_\\').'%');
+                }
+                $qb->andWhere($where);
             }
         }
         if (null !== $query->accountId) {
