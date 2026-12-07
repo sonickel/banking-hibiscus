@@ -1,11 +1,13 @@
 {% import '_money.html.twig' as m %}
+{% import '_categories.html.twig' as cat %}
 {% set pending = (t.flags ?? 0) b-and 2 %}
 {% macro field(label, value, mono = false) %}
     {%- if value is not same as(null) and value != '' -%}
-        <div class="field"><dt>{{ label }}</dt><dd{{ mono ? ' class="mono"' }}>{{ value }}</dd></div>
+        <div class="kv"><dt>{{ label }}</dt><dd{{ mono ? ' class="mono"' }}>{{ value }}</dd></div>
     {%- endif -%}
 {% endmacro %}
-<article class="detail" data-detail-id="{{ t.id }}">
+{% set current = meta.category_id ?? null %}
+<article class="detail" data-detail-id="{{ t.id }}" data-category="{{ current }}" data-splits="{{ splits|length }}">
     <header class="detail-head">
         <p class="detail-date">
             <time datetime="{{ t.datum }}">{{ t.datum|date('d.m.Y') }}</time>
@@ -16,6 +18,53 @@
         <p class="detail-amount">{{ m.amount(t.betrag, t.waehrung, true) }}</p>
         {% if t.art %}<p class="muted">{{ t.art }}</p>{% endif %}
     </header>
+
+    <form class="cat-form" method="post" action="{{ path('app_transaction_categorize', {id: t.id}) }}" data-cat-form>
+        <input type="hidden" name="_csrf_token" value="{{ csrf_token('categorize' ~ t.id) }}">
+        {% if message %}<p class="form-msg {{ is_error ? 'is-error' : 'is-ok' }}" role="status">{{ message }}</p>{% endif %}
+        <label class="form-row">
+            <span class="form-label">Kategorie
+                {%- if meta and meta.source == 'rule' %} <span class="muted">· per Regel</span>{% elseif meta and meta.source == 'manual' %} <span class="muted">· von Hand</span>{% endif -%}
+            </span>
+            <select name="category" class="input">
+                <option value="">– automatisch über Regeln –</option>
+                {{ cat.options(category_tree, current) }}
+            </select>
+        </label>
+        {% if t.empfaenger_name or t.empfaenger_konto %}
+            <label class="check-row">
+                <input type="checkbox" name="remember" value="1">
+                <span>Künftig alle {{ t.betrag < 0 ? 'Zahlungen an' : 'Eingänge von' }} „{{ t.empfaenger_name ?: t.empfaenger_konto }}“ so zuordnen</span>
+            </label>
+        {% endif %}
+        <label class="form-row">
+            <span class="form-label">Notiz</span>
+            <textarea name="note" class="input" rows="2" maxlength="2000" placeholder="z. B. wofür war das?">{{ meta.note ?? '' }}</textarea>
+        </label>
+
+        <details class="splits" {{ splits is not empty ? 'open' }}>
+            <summary>Aufteilen{% if splits is not empty %} <span class="muted">({{ splits|length }})</span>{% endif %}</summary>
+            <p class="muted small">Teilbeträge ohne Vorzeichen. Was übrig bleibt, zählt zur Kategorie oben.</p>
+            <div class="split-rows" data-split-rows data-total="{{ (t.betrag|abs * 100)|round }}">
+                {% for s in splits|merge([{category_id: null, amount: '', note: null}, {category_id: null, amount: '', note: null}]) %}
+                    <div class="split-row">
+                        <select name="splits[{{ loop.index0 }}][category]" class="input" aria-label="Kategorie des Teilbetrags">
+                            <option value="">– Kategorie –</option>
+                            {{ cat.options(category_tree, s.category_id) }}
+                        </select>
+                        <input name="splits[{{ loop.index0 }}][amount]" class="input amount-input" inputmode="decimal" placeholder="0,00" aria-label="Betrag" value="{{ s.amount is same as('') ? '' : (s.amount|abs)|number_format(2, ',', '') }}">
+                        <input name="splits[{{ loop.index0 }}][note]" class="input" maxlength="255" placeholder="Notiz" aria-label="Notiz zum Teilbetrag" value="{{ s.note }}">
+                    </div>
+                {% endfor %}
+            </div>
+            <div class="split-foot">
+                <button type="button" class="btn btn-ghost btn-sm" hidden data-split-add>+ Zeile</button>
+                <span class="muted small" data-split-rest></span>
+            </div>
+        </details>
+
+        <div class="form-actions"><button class="btn btn-primary btn-sm" type="submit">Speichern</button></div>
+    </form>
 
     {% if t.zweck_full %}
         <section class="detail-section">

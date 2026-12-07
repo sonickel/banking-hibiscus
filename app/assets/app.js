@@ -154,9 +154,97 @@ document.addEventListener('DOMContentLoaded', () => {
             }
         }
         if (id === request) {
-            body.innerHTML = html; // vom Server mit Twig-Escaping erzeugt, gleiche Herkunft
+            render(html);
             body.scrollTop = 0;
         }
+    };
+    const render = (html) => {
+        body.innerHTML = html; // vom Server mit Twig-Escaping erzeugt, gleiche Herkunft
+        wireDetail(body);
+    };
+    // Kategorie-Formular im Detailbereich: per fetch speichern, Zeile in der Tabelle aktualisieren
+    const wireDetail = (root) => {
+        const form = root.querySelector('[data-cat-form]');
+        if (!form) {
+            return;
+        }
+        wireSplits(form);
+        form.addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const row = rows[active];
+            const btn = form.querySelector('button[type=submit]');
+            btn.disabled = true;
+            try {
+                const res = await fetch(form.action, {
+                    method: 'POST', body: new FormData(form), credentials: 'same-origin',
+                    headers: { 'X-Banking-Request': 'fragment' },
+                });
+                if (res.redirected) { window.location.reload(); return; }
+                const html = await res.text();
+                if (row) { cache.set(row.dataset.detailUrl, html); }
+                render(html);
+                if (res.ok && row) { updateRow(row, form); }
+                if (res.ok && form.querySelector('[name=remember]')?.checked) {
+                    cache.clear(); // andere Umsätze können jetzt eine neue Kategorie haben
+                }
+            } catch (err) {
+                btn.disabled = false;
+            }
+        });
+    };
+    const updateRow = (row, form) => {
+        const cell = row.querySelector('[data-cat-cell]');
+        const art = body.querySelector('[data-detail-id]');
+        if (!cell || !art) { return; }
+        const sel = form.querySelector('select[name=category]');
+        const opt = sel.selectedOptions[0];
+        cell.replaceChildren();
+        const chip = document.createElement('span');
+        if (parseInt(art.dataset.splits, 10) > 0) {
+            chip.className = 'cat-chip cat-split';
+            chip.textContent = 'Aufgeteilt';
+        } else if (sel.value) {
+            const group = opt.parentElement.querySelector('option')?.value || sel.value;
+            chip.className = `cat-chip cat-g-${group}`;
+            chip.textContent = opt.textContent.replace(/ \(allgemein\)$/, '');
+            chip.title = 'von Hand';
+        } else {
+            return;
+        }
+        cell.append(chip);
+    };
+    const fmtNum = new Intl.NumberFormat('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    const wireSplits = (form) => {
+        const box = form.querySelector('[data-split-rows]');
+        const add = form.querySelector('[data-split-add]');
+        const rest = form.querySelector('[data-split-rest]');
+        if (!box) { return; }
+        const total = parseInt(box.dataset.total, 10) || 0;
+        const parse = (v) => {
+            const m = String(v).trim().replace(/\s|€/g, '').match(/^(\d{1,3}(?:\.\d{3})+|\d+)(?:[,.](\d{1,2}))?$/);
+            return m ? parseInt(m[1].replace(/\./g, ''), 10) * 100 + parseInt((m[2] || '0').padEnd(2, '0'), 10) : 0;
+        };
+        const recalc = () => {
+            const used = Array.from(box.querySelectorAll('.amount-input')).reduce((s, i) => s + parse(i.value), 0);
+            if (used === 0) { rest.textContent = ''; return; }
+            const left = total - used;
+            rest.textContent = left < 0 ? `${fmtNum.format(-left / 100)} € zu viel` : `Rest ${fmtNum.format(left / 100)} € in der Kategorie oben`;
+            rest.classList.toggle('neg', left < 0);
+        };
+        box.addEventListener('input', recalc);
+        add.hidden = false;
+        add.addEventListener('click', () => {
+            const rowsNow = box.querySelectorAll('.split-row');
+            const clone = rowsNow[rowsNow.length - 1].cloneNode(true);
+            const n = rowsNow.length;
+            clone.querySelectorAll('[name]').forEach((el) => {
+                el.name = el.name.replace(/splits\[\d+\]/, `splits[${n}]`);
+                if (el.tagName === 'SELECT') { el.selectedIndex = 0; } else { el.value = ''; }
+            });
+            box.append(clone);
+            clone.querySelector('select').focus();
+        });
+        recalc();
     };
 
     if (panel) {

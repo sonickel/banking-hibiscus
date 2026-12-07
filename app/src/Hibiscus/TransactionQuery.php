@@ -26,6 +26,12 @@ final class TransactionQuery
         public string $period = Period::ALL,
         public string $sort = 'datum',
         public string $dir = 'desc',
+        /** Kategorie-Filter aus der URL: '' = alle, 'ohne' = ohne Kategorie, sonst ID */
+        public string $category = '',
+        /** @var list<int>|null nur diese Umsatz-IDs (vom Kategorie-Filter) */
+        public ?array $onlyIds = null,
+        /** @var list<int>|null diese Umsatz-IDs ausschließen */
+        public ?array $excludeIds = null,
     ) {
         if (!\array_key_exists($this->sort, self::SORTS)) {
             $this->sort = 'datum';

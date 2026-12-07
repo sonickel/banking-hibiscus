@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Hibiscus;
 
+use Doctrine\DBAL\ArrayParameterType;
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\Exception as DBALException;
 use Doctrine\DBAL\ParameterType;
@@ -131,6 +132,16 @@ final class HibiscusReader
                 $qb->andWhere($where);
             }
         }
+        if (null !== $query->onlyIds) {
+            if ([] === $query->onlyIds) {
+                $qb->andWhere('1 = 0');
+            } else {
+                $qb->andWhere('u.id IN (:only)')->setParameter('only', $query->onlyIds, ArrayParameterType::INTEGER);
+            }
+        }
+        if (null !== $query->excludeIds && [] !== $query->excludeIds) {
+            $qb->andWhere('u.id NOT IN (:exclude)')->setParameter('exclude', $query->excludeIds, ArrayParameterType::INTEGER);
+        }
         if (null !== $query->accountId) {
             $qb->andWhere('u.konto_id = :konto')->setParameter('konto', $query->accountId, ParameterType::INTEGER);
         }
@@ -201,6 +212,43 @@ final class HibiscusReader
         $row['zweck_full'] = self::joinPurpose($row);
 
         return $row;
+    }
+
+    /** @return list<array<string, mixed>> alle Umsätze mit den Feldern, die Regeln brauchen */
+    public function transactionsForRules(): array
+    {
+        $rows = $this->connection->fetchAllAssociative(
+            'SELECT id, empfaenger_name, empfaenger_konto, zweck, zweck2, zweck3, art, betrag FROM umsatz',
+        );
+        foreach ($rows as &$row) {
+            $row['zweck_full'] = self::joinPurpose($row);
+        }
+
+        return $rows;
+    }
+
+    /** Ändert sich, sobald Umsätze dazukommen oder sich ändern (für die Regel-Auswertung). */
+    public function transactionsFingerprint(): string
+    {
+        return (string) json_encode($this->connection->fetchNumeric('SELECT COUNT(*), COALESCE(MAX(id), 0), COALESCE(SUM(CRC32(CONCAT_WS(\'|\', id, empfaenger_name, empfaenger_konto, zweck, betrag))), 0) FROM umsatz'));
+    }
+
+    /**
+     * IBANs der eigenen Konten: Darlehen/Bausparverträge (FinTS-Kontoart 40–49, 70–79) getrennt,
+     * denn Zahlungen dorthin sind Kreditraten bzw. Sparen, keine reinen Umbuchungen.
+     *
+     * @return array{transfer: list<string>, loan: list<string>, saving: list<string>}
+     */
+    public function ownIbans(): array
+    {
+        $out = ['transfer' => [], 'loan' => [], 'saving' => []];
+        foreach ($this->connection->fetchAllAssociative("SELECT iban, acctype FROM konto WHERE iban IS NOT NULL AND iban <> ''") as $k) {
+            $type = (int) $k['acctype'];
+            $key = $type >= 40 && $type < 50 ? 'loan' : ($type >= 70 && $type < 80 ? 'saving' : 'transfer');
+            $out[$key][] = (string) $k['iban'];
+        }
+
+        return $out;
     }
 
     /** @return list<array<string, mixed>> */

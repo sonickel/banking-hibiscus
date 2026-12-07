@@ -1,0 +1,19 @@
+{# Auswahlliste: Gruppen als Optgroup, die Gruppe selbst ist auch wählbar #}
+{% macro options(tree, selected) %}
+    {%- for node in tree -%}
+        <optgroup label="{{ node.group.name }}">
+            <option value="{{ node.group.id }}" {{ selected == node.group.id ? 'selected' }}>{{ node.group.name }}{{ node.children is not empty ? ' (allgemein)' }}</option>
+            {%- for c in node.children %}
+                <option value="{{ c.id }}" {{ selected == c.id ? 'selected' }}>{{ c.name }}</option>
+            {%- endfor %}
+        </optgroup>
+    {%- endfor -%}
+{% endmacro %}
+
+{# Farbiges Etikett; Farbe kommt aus der Gruppe (CSS-Klasse, kein Inline-Style wegen CSP) #}
+{% macro chip(categories, id, source = null) %}
+    {%- set c = categories[id] ?? null -%}
+    {%- if c -%}
+        <span class="cat-chip cat-g-{{ c.parent_id ?? c.id }}" title="{{ c.path }}{{ source == 'rule' ? ' · per Regel' : (source == 'manual' ? ' · von Hand' : '') }}">{{ c.name }}</span>
+    {%- endif -%}
+{% endmacro %}

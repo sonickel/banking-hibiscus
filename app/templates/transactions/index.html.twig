@@ -1,6 +1,7 @@
 {% extends 'layout.html.twig' %}
 {% import '_icons.html.twig' as ui %}
 {% import '_money.html.twig' as m %}
+{% import '_categories.html.twig' as cat %}
 {% block title %}Umsätze{% endblock %}
 {% block heading %}Umsätze{% endblock %}
 {% block subheading %}<p class="muted">{{ result.total|number_format(0, ',', '.') }} {{ result.total == 1 ? 'Umsatz' : 'Umsätze' }}{% if query.from or query.to %} · {{ query.from ? query.from|date('d.m.Y') : '…' }} – {{ query.to ? query.to|date('d.m.Y') : '…' }}{% endif %}</p>{% endblock %}
@@ -37,6 +38,15 @@
             <option value="">Alle Einträge</option>
             <option value="in" {{ query.direction == 'in' ? 'selected' }}>Nur Eingänge</option>
             <option value="out" {{ query.direction == 'out' ? 'selected' }}>Nur Ausgänge</option>
+        </select>
+    </label>
+    <label class="pill pill-select">
+        <span class="sr-only">Kategorie</span>
+        {{ ui.icon('tag') }}
+        <select name="kategorie">
+            <option value="">Alle Kategorien</option>
+            <option value="ohne" {{ query.category == 'ohne' ? 'selected' }}>Ohne Kategorie</option>
+            {{ cat.options(category_tree, query.category) }}
         </select>
     </label>
     <label class="pill pill-search">
@@ -79,6 +89,7 @@
                         {{ _self.th('Datum', 'datum', query, base, 'col-date') }}
                         {{ _self.th('Empfänger / Auftraggeber', 'name', query, base, 'col-name') }}
                         {{ _self.th('Verwendungszweck', 'zweck', query, base, 'col-purpose') }}
+                        <th class="col-cat">Kategorie</th>
                         {% if all_accounts %}{{ _self.th('Konto', 'konto', query, base, 'col-account') }}{% endif %}
                         {{ _self.th('Betrag', 'betrag', query, base, 'col-amount') }}
                         <th class="col-amount col-balance">Stand</th>
@@ -93,23 +104,20 @@
                             <td class="col-name"><a class="name" href="{{ path('app_transaction_detail', {id: t.id}) }}" data-detail-link>{{ t.empfaenger_name ?: (t.art ?: 'Buchung') }}</a>{% if t.empfaenger_name and t.art %}<span class="sub">{{ t.art }}</span>{% endif %}</td>
                             {% set purpose = t.zweck_full %}
                             <td class="col-purpose"><span class="purpose" title="{{ purpose }}">{{ purpose }}</span></td>
+                            {% set mt = meta[t.id] ?? null %}
+                            <td class="col-cat" data-cat-cell>{% if mt and mt.splits > 0 %}<span class="cat-chip cat-split" title="Aufgeteilt">Aufgeteilt</span>{% elseif mt %}{{ cat.chip(categories, mt.category_id, mt.source) }}{% endif %}{% if mt and mt.note %}<span class="note-dot" title="{{ mt.note }}">●</span>{% endif %}</td>
                             {% if all_accounts %}<td class="col-account">{{ t.konto_bezeichnung ?: t.konto_name }}</td>{% endif %}
                             <td class="col-amount">{{ m.amount(t.betrag, t.waehrung, true) }}</td>
                             <td class="col-amount col-balance">{{ t.saldo is not null ? m.amount(t.saldo, t.waehrung) }}</td>
                         </tr>
                     {% endfor %}
                 </tbody>
-                <tfoot>
-                    <tr>
-                        <td colspan="{{ all_accounts ? 5 : 4 }}" class="foot-label">
-                            Summe aller {{ result.total|number_format(0, ',', '.') }} Treffer
-                            <span class="muted">· Eingänge {{ m.amount(result.income, 'EUR', true) }} · Ausgänge {{ m.amount(result.expense) }}</span>
-                        </td>
-                        <td class="col-amount">{{ m.amount(result.income + result.expense, 'EUR', true) }}</td>
-                        <td></td>
-                    </tr>
-                </tfoot>
             </table>
+        </div>
+        <div class="table-sum">
+            <span>Summe aller {{ result.total|number_format(0, ',', '.') }} Treffer
+                <span class="muted">· Eingänge {{ m.amount(result.income, 'EUR', true) }} · Ausgänge {{ m.amount(result.expense) }}</span></span>
+            <strong>{{ m.amount(result.income + result.expense, 'EUR', true) }}</strong>
         </div>
 
         {% if result.pages > 1 %}
