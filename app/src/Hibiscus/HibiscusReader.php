@@ -24,6 +24,9 @@ final class HibiscusReader
 
     public const PAGE_SIZE = 100;
 
+    /** Darlehen und Bausparverträge (FinTS-Kontoart 40–49, 70–79) zählen nicht als Einnahmen/Ausgaben. */
+    private const NOT_LOAN = '(k.acctype IS NULL OR NOT (k.acctype BETWEEN 40 AND 49 OR k.acctype BETWEEN 70 AND 79))';
+
     public function __construct(
         private readonly Connection $connection,
         private readonly ?AccountNames $names = null,
@@ -85,12 +88,13 @@ final class HibiscusReader
         $from = $month->modify('first day of this month')->format('Y-m-d');
         $to = $month->modify('last day of this month')->format('Y-m-d');
         $row = $this->connection->fetchAssociative(
-            'SELECT COALESCE(SUM(CASE WHEN betrag > 0 THEN betrag END), 0) AS income,
-                    COALESCE(SUM(CASE WHEN betrag < 0 THEN betrag END), 0) AS expense,
+            'SELECT COALESCE(SUM(CASE WHEN u.betrag > 0 THEN u.betrag END), 0) AS income,
+                    COALESCE(SUM(CASE WHEN u.betrag < 0 THEN u.betrag END), 0) AS expense,
                     COUNT(*) AS cnt
-               FROM umsatz
-              WHERE datum BETWEEN :from AND :to
-                AND (flags IS NULL OR (flags & :notbooked) = 0)',
+               FROM umsatz u JOIN konto k ON k.id = u.konto_id
+              WHERE u.datum BETWEEN :from AND :to
+                AND (u.flags IS NULL OR (u.flags & :notbooked) = 0)
+                AND '.self::NOT_LOAN,
             ['from' => $from, 'to' => $to, 'notbooked' => self::UMSATZ_FLAG_NOTBOOKED],
         );
 
@@ -157,6 +161,9 @@ final class HibiscusReader
         }
         if (null !== $query->excludeIds && [] !== $query->excludeIds) {
             $qb->andWhere('u.id NOT IN (:exclude)')->setParameter('exclude', $query->excludeIds, ArrayParameterType::INTEGER);
+        }
+        if ($query->excludeLoans) {
+            $qb->andWhere(self::NOT_LOAN);
         }
         if (null !== $query->accountId) {
             $qb->andWhere('u.konto_id = :konto')->setParameter('konto', $query->accountId, ParameterType::INTEGER);
@@ -268,10 +275,47 @@ final class HibiscusReader
         return $out;
     }
 
+    /**
+     * Gutschriften auf einem Konto (bei Darlehenskonten: Raten und Sondertilgungen).
+     *
+     * @return list<array{id: int, datum: string, betrag: float, zweck: string}>
+     */
+    public function creditsOnAccount(int $kontoId): array
+    {
+        return array_map(static fn (array $r) => ['id' => (int) $r['id'], 'datum' => (string) $r['datum'], 'betrag' => (float) $r['betrag'],
+            'zweck' => self::joinPurpose($r)],
+            $this->connection->fetchAllAssociative(
+                'SELECT id, datum, betrag, zweck, zweck2, zweck3 FROM umsatz WHERE konto_id = ? AND betrag > 0 ORDER BY datum, id',
+                [$kontoId], [ParameterType::INTEGER],
+            ));
+    }
+
+    /**
+     * Gebuchte Umsätze ab einem Datum auf normalen Konten (ohne Darlehen/Bausparen), für die Prognose.
+     *
+     * @return list<array{id: int, konto_id: int, datum: string, betrag: float, empfaenger_name: ?string, empfaenger_konto: ?string, zweck_full: string}>
+     */
+    public function transactionsSince(\DateTimeImmutable $from): array
+    {
+        $rows = $this->connection->fetchAllAssociative(
+            'SELECT u.id, u.konto_id, u.datum, u.betrag, u.empfaenger_name, u.empfaenger_konto, u.zweck, u.zweck2, u.zweck3
+               FROM umsatz u JOIN konto k ON k.id = u.konto_id
+              WHERE u.datum >= :from AND (u.flags IS NULL OR (u.flags & :notbooked) = 0)
+                AND (k.flags IS NULL OR (k.flags & :disabled) = 0) AND '.self::NOT_LOAN.'
+           ORDER BY u.datum, u.id',
+            ['from' => $from->format('Y-m-d'), 'notbooked' => self::UMSATZ_FLAG_NOTBOOKED, 'disabled' => self::KONTO_FLAG_DISABLED],
+        );
+
+        return array_map(static fn (array $r) => [
+            'id' => (int) $r['id'], 'konto_id' => (int) $r['konto_id'], 'datum' => (string) $r['datum'], 'betrag' => (float) $r['betrag'],
+            'empfaenger_name' => $r['empfaenger_name'], 'empfaenger_konto' => $r['empfaenger_konto'], 'zweck_full' => self::joinPurpose($r),
+        ], $rows);
+    }
+
     /** @return list<array<string, mixed>> */
     public function latestTransactions(int $limit = 8): array
     {
-        return \array_slice($this->searchTransactions(new TransactionQuery())['items'], 0, $limit);
+        return \array_slice($this->searchTransactions(new TransactionQuery(excludeLoans: true))['items'], 0, $limit);
     }
 
     /**

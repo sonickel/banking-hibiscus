@@ -39,7 +39,9 @@ final class DefaultCategories
      */
     public const RULES = [
         101 => [1, ['Gehalt', 'Lohn/Gehalt', 'Bezüge']],
+        104 => [1, ['Kindergeld', 'Familienkasse']],
         103 => [1, ['Zinsen', 'Dividende', 'Ertrag']],
+        201 => [-1, ['Miete', 'Hausgeld', 'Hausverwaltung', 'Wohnungsbau']],
         202 => [-1, ['Stadtwerke', 'E.ON', 'EnBW', 'Vattenfall', 'Abschlag Strom', 'Abschlag Gas', 'Wasserversorgung', 'Energie']],
         203 => [-1, ['Rundfunk ARD', 'Beitragsservice']],
         301 => [-1, ['congstar', 'Vodafone', 'O2 ', 'Telefonica', 'Telekom Deutschland', 'Fraenk', 'Klarmobil', 'Mobilfunk']],

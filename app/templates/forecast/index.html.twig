@@ -1,0 +1,138 @@
+{% extends 'layout.html.twig' %}
+{% import '_money.html.twig' as m %}
+{% import '_categories.html.twig' as cat %}
+{% block title %}Prognose{% endblock %}
+{% block heading %}Prognose{% endblock %}
+{% block subheading %}<p class="muted">Die nächsten 12 Monate aus wiederkehrenden Zahlungen, geplanten Einträgen und dem Durchschnitt deiner übrigen Ausgaben.</p>{% endblock %}
+
+{% block content %}
+<section class="kpis kpis-4">
+    <div class="kpi"><span class="kpi-label">Kontostand heute</span><span class="kpi-value">{{ m.amount(start_balance) }}</span><span class="kpi-sub">ohne Kredite</span></div>
+    <div class="kpi"><span class="kpi-label">Einnahmen 12 Monate</span><span class="kpi-value">{{ m.amount(totals.income, 'EUR', true) }}</span></div>
+    <div class="kpi"><span class="kpi-label">Ausgaben 12 Monate</span><span class="kpi-value">{{ m.amount(totals.expense) }}</span></div>
+    <div class="kpi kpi-hero"><span class="kpi-label">Kontostand in 12 Monaten</span><span class="kpi-value">{{ m.amount(totals.end_balance) }}</span><span class="kpi-sub">{{ m.amount(totals.net, 'EUR', true) }} gegenüber heute</span></div>
+</section>
+
+<section class="card">
+    <header class="card-head"><h2>Monat für Monat</h2>
+        <span class="legend"><span class="lg lg-in"></span>Einnahmen <span class="lg lg-out"></span>Ausgaben <span class="lg lg-line"></span>Kontostand</span>
+    </header>
+    <figure class="fc-chart">
+        <svg viewBox="0 0 {{ chart.w }} {{ chart.h + 22 }}" role="img" aria-label="Einnahmen, Ausgaben und Kontostand der nächsten 12 Monate">
+            <line class="fc-axis" x1="0" x2="{{ chart.w }}" y1="{{ chart.mid }}" y2="{{ chart.mid }}"/>
+            {% for b in chart.bars %}
+                <rect class="fc-in" x="{{ b.x }}" y="{{ b.in_y }}" width="{{ b.w }}" height="{{ b.in_h }}" rx="3"/>
+                <rect class="fc-out" x="{{ b.x }}" y="{{ b.out_y }}" width="{{ b.w }}" height="{{ b.out_h }}" rx="3"/>
+                <text class="chart-label" x="{{ b.cx }}" y="{{ chart.h + 16 }}">{{ b.label }}</text>
+            {% endfor %}
+            <polyline class="fc-line" points="{{ chart.line }}"/>
+        </svg>
+    </figure>
+    <div class="table-scroll">
+    <table class="plan-table fc-table">
+        <thead><tr><th>Monat</th><th>Einnahmen</th><th>Feste Ausgaben</th><th>Übrige (Ø)</th><th>Saldo</th><th>Kontostand</th></tr></thead>
+        <tbody>
+        {% for row in months %}
+            <tr>
+                <td>
+                    <details class="fc-month">
+                        <summary>{{ ['Januar','Februar','März','April','Mai','Juni','Juli','August','September','Oktober','November','Dezember'][row.month|date('n') - 1] }} {{ row.month|date('Y') }}</summary>
+                        <ul>
+                            {% for it in row.items %}<li><span>{{ it.date|date('d.m.') }} {{ it.name }}{% if it.planned %} <span class="muted">(geplant)</span>{% endif %}</span>{{ m.amount(it.amount, 'EUR', true) }}</li>{% else %}<li class="muted">Keine festen Zahlungen mehr.</li>{% endfor %}
+                        </ul>
+                    </details>
+                </td>
+                <td>{{ m.amount(row.income, 'EUR', true) }}</td>
+                <td>{{ m.amount(row.fixed) }}</td>
+                <td class="muted">{{ m.amount(row.other) }}</td>
+                <td>{{ m.amount(row.net, 'EUR', true) }}</td>
+                <td><strong>{{ m.amount(row.balance) }}</strong></td>
+            </tr>
+        {% endfor %}
+        </tbody>
+    </table>
+    </div>
+    <p class="muted small">„Übrige“ ist der Durchschnitt aller Ausgaben der letzten 6 Monate, die keine wiederkehrende Zahlung sind ({{ m.amount(other_monthly) }} pro Monat). Umbuchungen zwischen deinen Konten zählen nicht.</p>
+</section>
+
+<section class="card" id="serien">
+    <header class="card-head">
+        <h2>Wiederkehrende Zahlungen</h2>
+        <span class="muted">Einnahmen {{ m.amount(income_monthly, 'EUR', true) }} · Fixkosten {{ m.amount(fixed_monthly) }} pro Monat</span>
+    </header>
+    {% if abos is not empty %}
+        <p class="abo-sum"><span class="badge-abo">Abo</span> {{ abos|length }} Abos kosten zusammen <strong>{{ m.amount(abo_monthly) }}</strong> im Monat ({{ m.amount(abo_monthly * 12) }} im Jahr).</p>
+    {% endif %}
+    {% if series is empty %}
+        <p class="muted">Noch nichts erkannt. Dafür braucht es mindestens drei gleichartige Buchungen (bei jährlichen zwei).</p>
+    {% else %}
+        <div class="table-scroll">
+        <table class="rule-table series-table">
+            <thead><tr><th>Empfänger / Auftraggeber</th><th>Kategorie</th><th>Rhythmus</th><th class="num">Betrag</th><th class="num">pro Monat</th><th>Nächste</th><th></th></tr></thead>
+            <tbody>
+            {% for s in series %}
+                <tr class="{{ s.status == 'ignored' ? 'is-ignored' }}">
+                    <td><strong>{{ s.name }}</strong>{% if s.is_abo %} <span class="badge-abo">Abo</span>{% endif %}
+                        <span class="sub muted">{{ s.count }}× seit {{ s.first|date('m/Y') }}{% if s.ends %} · endet {{ s.ends|date('m/Y') }}{% endif %}</span></td>
+                    <td>{% if s.category %}{{ cat.chip({(s.category.id): s.category}, s.category.id) }}{% endif %}</td>
+                    <td>{{ s.interval_label }}</td>
+                    <td class="num">{{ s.variable ? 'ca. ' }}{{ m.amount(s.amount, 'EUR', true) }}</td>
+                    <td class="num">{{ m.amount(s.monthly, 'EUR', true) }}</td>
+                    <td>{{ s.status == 'ignored' ? '–' : s.next|date('d.m.Y') }}</td>
+                    <td class="col-actions">
+                        <form method="post" action="{{ path('app_forecast_series') }}">
+                            <input type="hidden" name="_csrf_token" value="{{ csrf_token('forecast') }}">
+                            <input type="hidden" name="key" value="{{ s.key }}">
+                            {% if s.status == 'new' %}
+                                <button class="btn btn-ghost btn-sm" name="status" value="confirmed" title="In die Prognose übernehmen">✓ Bestätigen</button>
+                                <button class="btn btn-ghost btn-sm" name="status" value="ignored" title="Nicht mehr berücksichtigen (z. B. gekündigt)">Ignorieren</button>
+                            {% elseif s.status == 'confirmed' %}
+                                <span class="muted small">bestätigt</span>
+                                <button class="link-btn" name="status" value="ignored">ignorieren</button>
+                            {% else %}
+                                <span class="muted small">ignoriert</span>
+                                <button class="link-btn" name="status" value="">zurücksetzen</button>
+                            {% endif %}
+                        </form>
+                    </td>
+                </tr>
+            {% endfor %}
+            </tbody>
+        </table>
+        </div>
+        <p class="muted small">Erkannte Zahlungen zählen in der Prognose mit, bis du sie ignorierst. Bestätigen markiert sie als geprüft.</p>
+    {% endif %}
+</section>
+
+<section class="card" id="geplant">
+    <header class="card-head"><h2>Geplante Einträge</h2><span class="muted">z. B. Kfz-Steuer, Weihnachtsgeld, Urlaub</span></header>
+    {% if planned is not empty %}
+        <table class="rule-table">
+            <tbody>
+            {% for p in planned %}
+                <tr>
+                    <td><strong>{{ p.name }}</strong> <span class="muted">{{ repeats[p.repeat_every] ?? p.repeat_every }} ab {{ p.next_date|date('d.m.Y') }}{% if p.end_date %} bis {{ p.end_date|date('d.m.Y') }}{% endif %}</span></td>
+                    <td class="num">{{ m.amount(p.amount, 'EUR', true) }}</td>
+                    <td class="col-action">
+                        <form method="post" action="{{ path('app_forecast_planned_delete', {id: p.id}) }}">
+                            <input type="hidden" name="_csrf_token" value="{{ csrf_token('forecast') }}">
+                            <button class="icon-btn" type="submit" aria-label="Eintrag löschen" title="Löschen">×</button>
+                        </form>
+                    </td>
+                </tr>
+            {% endfor %}
+            </tbody>
+        </table>
+    {% endif %}
+    <form class="rule-form planned-form" method="post" action="{{ path('app_forecast_planned') }}">
+        <input type="hidden" name="_csrf_token" value="{{ csrf_token('forecast') }}">
+        <input class="input" name="name" maxlength="80" required placeholder="Bezeichnung" aria-label="Bezeichnung">
+        <select class="input" name="direction" aria-label="Richtung"><option value="out">Ausgabe</option><option value="in">Einnahme</option></select>
+        <input class="input amount-input" name="amount" inputmode="decimal" required placeholder="Betrag" aria-label="Betrag">
+        <select class="input" name="repeat" aria-label="Rhythmus">{% for k, l in repeats %}<option value="{{ k }}" {{ k == 'yearly' ? 'selected' }}>{{ l }}</option>{% endfor %}</select>
+        <input class="input" type="date" name="next_date" required aria-label="Nächster Termin">
+        <input class="input" type="date" name="end_date" aria-label="Ende (optional)" title="Ende (optional)">
+        <button class="btn btn-primary btn-sm" type="submit">Einplanen</button>
+    </form>
+</section>
+{% endblock %}

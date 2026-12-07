@@ -36,7 +36,7 @@
     <div class="kpi kpi-hero">
         <span class="kpi-label">Gesamtsaldo</span>
         <span class="kpi-value">{{ m.amount(total) }}</span>
-        <span class="kpi-sub">{{ accounts|length }} {{ accounts|length == 1 ? 'Konto' : 'Konten' }}</span>
+        <span class="kpi-sub">{{ accounts|length }} {{ accounts|length == 1 ? 'Konto' : 'Konten' }}{% if loans.loans is not empty %} · Kredite {{ m.amount(-loans.total_balance) }}{% endif %}</span>
     </div>
     <div class="kpi">
         <span class="kpi-label">{{ ui.icon('arrowin') }} Eingänge {{ month_label }}</span>
@@ -50,6 +50,7 @@
 </section>
 
 <div class="dash-grid">
+<div class="dash-col">
 <section class="card">
     <header class="card-head"><h2>Konten</h2></header>
     {% if accounts is empty %}
@@ -97,6 +98,40 @@
         </details>
     {% endif %}
 </section>
+
+{% if loans.loans is not empty or loans.unlinked is not empty %}
+<section class="card">
+    <header class="card-head"><h2>Kredite</h2><a class="link" href="{{ path('app_loans') }}">Details</a></header>
+    <ul class="accounts">
+        {% for l in loans.loans %}
+            <li class="account">
+                <a href="{{ path('app_loans') }}">
+                    <div class="account-main">
+                        <span class="account-name">{{ l.loan.name }}</span>
+                        <span class="muted small">{{ l.paid_pct|number_format(1, ',') }} % getilgt{% if l.payoff %} · schuldenfrei {{ l.payoff|date('m/Y') }}{% endif %}</span>
+                    </div>
+                    <div class="account-side">
+                        {{ m.amount(-l.balance) }}
+                        <span class="sync">Rate {{ m.amount(l.loan.monthly_rate) }}</span>
+                    </div>
+                </a>
+            </li>
+        {% endfor %}
+        {% for a in loans.unlinked %}
+            <li class="account">
+                <a href="{{ path('app_loan_new', {konto: a.id}) }}">
+                    <div class="account-main">
+                        <span class="account-name">{{ a.bezeichnung ?: a.name }}</span>
+                        <span class="muted small">Basisdaten eintragen →</span>
+                    </div>
+                    <div class="account-side">{{ m.amount(a.saldo, a.waehrung) }}</div>
+                </a>
+            </li>
+        {% endfor %}
+    </ul>
+</section>
+{% endif %}
+</div>
 
 <section class="card">
     <header class="card-head">
