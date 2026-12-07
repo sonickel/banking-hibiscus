@@ -50,16 +50,22 @@ RUN apt-get update \
 
 # Hibiscus Payment Server (offizielle ZIP, Prüfsumme muss stimmen)
 COPY docker/hibiscus/hibiscus-server-${HIBISCUS_VERSION}.zip /tmp/hibiscus-server.zip
+COPY docker/build/jar-strip.py /tmp/jar-strip.py
 RUN test -n "${HIBISCUS_SHA256}" || { echo "HIBISCUS_SHA256 fehlt - bitte scripts/hibiscus-download.sh ausführen"; exit 1; } \
  && echo "${HIBISCUS_SHA256}  /tmp/hibiscus-server.zip" | sha256sum -c - \
  && unzip -q /tmp/hibiscus-server.zip -d /opt \
  && rm /tmp/hibiscus-server.zip \
  && test -f ${HIBISCUS_HOME}/jameica-linux64.jar \
  # Nur lesend: Die XML-RPC-Dienste für Überweisungen/Lastschriften/Adressen werden gar nicht erst registriert.
- # (hibiscus.soap bleibt installiert, weil hibiscus.server davon abhängt; SOAP lauscht nur auf 127.0.0.1
- # mit Master-Passwort und wird von der Web-App nicht benutzt.)
  && sed -i -E '/<service name="(address|sepa[a-z]+)"/d' ${HIBISCUS_HOME}/plugins/hibiscus.xmlrpc/plugin.xml \
  && ! grep -qE 'service name="sepa' ${HIBISCUS_HOME}/plugins/hibiscus.xmlrpc/plugin.xml \
+ # Ebenso SOAP (hibiscus.soap bleibt installiert, weil hibiscus.server davon abhängt) und REST:
+ # die Klassen für SEPA-Überweisungen/-Lastschriften werden aus den JARs entfernt. Konten/Umsätze bleiben.
+ && python3 -I /tmp/jar-strip.py ${HIBISCUS_HOME}/plugins/hibiscus.soap/hibiscus.soap.jar \
+      de/willuhn/jameica/hbci/soap/service/impl/Sepa de/willuhn/jameica/hbci/soap/service/impl/AbstractSepa \
+ && python3 -I /tmp/jar-strip.py ${HIBISCUS_HOME}/plugins/hibiscus.server/hibiscus.server.jar \
+      de/willuhn/jameica/hbci/payment/web/rest/UeberweisungBean \
+ && rm /tmp/jar-strip.py \
  && chown -R root:root ${HIBISCUS_HOME} && chmod -R a+rX,go-w ${HIBISCUS_HOME}
 
 # Vorgaben für Hibiscus (Zahlungs-Schnittstellen aus, nur localhost)
