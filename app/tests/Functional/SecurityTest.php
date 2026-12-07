@@ -51,7 +51,7 @@ final class SecurityTest extends WebTestCase
 
     public function testAnonymousIsSentToLogin(): void
     {
-        foreach (['/', '/umsaetze', '/bankzugang', '/sicherheit/zwei-faktor'] as $path) {
+        foreach (['/', '/umsaetze', '/umsaetze/1', '/bankzugang', '/sicherheit/zwei-faktor'] as $path) {
             $this->client->request('GET', $path);
             self::assertResponseRedirects('/login', 302, $path);
         }

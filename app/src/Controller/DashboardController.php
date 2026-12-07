@@ -5,7 +5,9 @@ declare(strict_types=1);
 namespace App\Controller;
 
 use App\BankMode\BankModeService;
+use App\Account\AccountNameRepository;
 use App\Hibiscus\HibiscusReader;
+use Symfony\Component\HttpFoundation\Request;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Routing\Attribute\Route;
@@ -42,6 +44,27 @@ final class DashboardController extends AbstractController
             'syncStatus' => $bankMode->syncStatus(),
             'last_sync' => self::lastSync($sync),
         ]);
+    }
+
+    /** Eigene Kontonamen speichern (leer = Name aus Hibiscus). */
+    #[Route('/konten/namen', name: 'app_account_names', methods: ['POST'])]
+    public function names(Request $request, HibiscusReader $hibiscus, AccountNameRepository $names): Response
+    {
+        if (!$this->isCsrfTokenValid('account_names', (string) $request->request->get('_csrf_token'))) {
+            $this->addFlash('error', 'Sitzung abgelaufen, bitte noch einmal.');
+
+            return $this->redirectToRoute('app_dashboard');
+        }
+        $ids = array_map(static fn (array $a) => (int) $a['id'], $hibiscus->accounts());
+        foreach ($request->request->all('names') as $id => $name) {
+            if (!\in_array((int) $id, $ids, true) || !\is_string($name)) {
+                continue;
+            }
+            $names->set((int) $id, mb_substr(trim($name), 0, 80));
+        }
+        $this->addFlash('success', 'Kontonamen gespeichert.');
+
+        return $this->redirectToRoute('app_dashboard');
     }
 
     /** @param array<int, array{datum: string, ok: bool, kommentar: string}> $sync */

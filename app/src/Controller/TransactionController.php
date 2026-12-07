@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 namespace App\Controller;
 
+use App\Category\Categorizer;
+use App\Category\CategoryRepository;
+use App\Category\RuleMatcher;
 use App\Hibiscus\HibiscusReader;
 use App\Hibiscus\Period;
 use App\Hibiscus\TransactionQuery;
@@ -15,10 +18,22 @@ use Symfony\Component\Routing\Attribute\Route;
 final class TransactionController extends AbstractController
 {
     #[Route('/umsaetze', name: 'app_transactions', methods: ['GET'])]
-    public function index(Request $request, HibiscusReader $hibiscus): Response
+    public function index(Request $request, HibiscusReader $hibiscus, CategoryRepository $categories, Categorizer $categorizer): Response
     {
         if (!$hibiscus->isAvailable()) {
             return $this->redirectToRoute('app_dashboard');
+        }
+        $categorizer->run();
+        $all = $categories->all();
+
+        $category = (string) $request->query->get('kategorie', '');
+        [$only, $exclude] = [null, null];
+        if ('ohne' === $category) {
+            $exclude = $categories->categorizedIds();
+        } elseif (ctype_digit($category) && isset($all[(int) $category])) {
+            $only = $categories->idsForCategory((int) $category);
+        } else {
+            $category = '';
         }
 
         $period = (string) $request->query->get('zeitraum', Period::ALL);
@@ -39,15 +54,134 @@ final class TransactionController extends AbstractController
             period: $period,
             sort: (string) $request->query->get('sort', 'datum'),
             dir: (string) $request->query->get('dir', 'desc'),
+            category: $category,
+            onlyIds: $only,
+            excludeIds: $exclude,
         );
+        $result = $hibiscus->searchTransactions($query);
+        $meta = $categories->metaFor(array_map(static fn (array $t) => (int) $t['id'], $result['items']));
 
         return $this->render('transactions/index.html.twig', [
             'query' => $query,
-            'result' => $hibiscus->searchTransactions($query),
+            'result' => $result,
+            'meta' => $meta,
+            'categories' => $all,
+            'category_tree' => $categories->tree(),
             'accounts' => $hibiscus->accounts(),
             'counts' => $hibiscus->transactionCounts(),
             'periods' => Period::CHOICES,
         ]);
+    }
+
+    /**
+     * Alle Details eines Umsatzes. Für den Detailbereich wird nur der Inhalt geliefert,
+     * ohne JavaScript (oder per Direktlink) die ganze Seite.
+     */
+    #[Route('/umsaetze/{id}', name: 'app_transaction_detail', requirements: ['id' => '\d{1,10}'], methods: ['GET'])]
+    public function detail(int $id, Request $request, HibiscusReader $hibiscus, CategoryRepository $categories): Response
+    {
+        $t = $hibiscus->isAvailable() ? $hibiscus->transaction($id) : null;
+        if (null === $t) {
+            throw $this->createNotFoundException();
+        }
+
+        return $this->renderDetail($t, $request, $categories);
+    }
+
+    /**
+     * Kategorie, Notiz und Aufteilung speichern. Das betrifft nur das App-Schema, nie die Bank.
+     */
+    #[Route('/umsaetze/{id}/kategorie', name: 'app_transaction_categorize', requirements: ['id' => '\d{1,10}'], methods: ['POST'])]
+    public function categorize(int $id, Request $request, HibiscusReader $hibiscus, CategoryRepository $categories, Categorizer $categorizer): Response
+    {
+        $t = $hibiscus->isAvailable() ? $hibiscus->transaction($id) : null;
+        if (null === $t) {
+            throw $this->createNotFoundException();
+        }
+        if (!$this->isCsrfTokenValid('categorize'.$id, (string) $request->request->get('_csrf_token'))) {
+            return $this->renderDetail($t, $request, $categories, 'Sitzung abgelaufen. Bitte noch einmal speichern.', Response::HTTP_UNPROCESSABLE_ENTITY);
+        }
+
+        $all = $categories->all();
+        $raw = (string) $request->request->get('category', '');
+        $categoryId = ctype_digit($raw) && isset($all[(int) $raw]) ? (int) $raw : null;
+        $note = self::str($request->request->get('note'), 2000);
+
+        // Aufteilung: Beträge ohne Vorzeichen eingeben, gespeichert mit dem Vorzeichen des Umsatzes
+        $total = abs((float) $t['betrag']);
+        $sign = (float) $t['betrag'] < 0 ? -1 : 1;
+        $splits = [];
+        $sum = 0.0;
+        $rows = $request->request->all('splits');
+        foreach (\array_slice($rows, 0, 20) as $row) {
+            if (!\is_array($row)) {
+                continue;
+            }
+            $amount = self::money($row['amount'] ?? null);
+            $cat = isset($row['category']) && \is_string($row['category']) && ctype_digit($row['category']) && isset($all[(int) $row['category']]) ? (int) $row['category'] : null;
+            if (null === $amount || $amount <= 0) {
+                continue;
+            }
+            $sum += $amount;
+            $splits[] = ['category_id' => $cat, 'amount' => number_format($sign * $amount, 2, '.', ''), 'note' => self::str($row['note'] ?? null, 255)];
+        }
+        if ($sum > $total + 0.005) {
+            return $this->renderDetail($t, $request, $categories, \sprintf('Die Aufteilung (%s €) ist größer als der Umsatz (%s €).',
+                number_format($sum, 2, ',', '.'), number_format($total, 2, ',', '.')), Response::HTTP_UNPROCESSABLE_ENTITY);
+        }
+
+        $categories->setManual($id, $categoryId, $note);
+        $categories->replaceSplits($id, $splits);
+
+        $message = 'Gespeichert.';
+        if ($request->request->getBoolean('remember') && null !== $categoryId) {
+            $iban = RuleMatcher::normalizeIban((string) ($t['empfaenger_konto'] ?? ''));
+            $name = trim((string) ($t['empfaenger_name'] ?? ''));
+            if ('' !== $iban || '' !== $name) {
+                $categories->addRule($categoryId, '' !== $iban ? 'iban' : 'name', '' !== $iban ? $iban : mb_substr($name, 0, 200), $sign);
+                $changed = $categorizer->run(true);
+                $message = \sprintf('Gespeichert. Regel gemerkt%s.', $changed > 0 ? \sprintf(', %d weitere Umsätze zugeordnet', $changed) : '');
+            }
+        }
+
+        if ('fragment' !== $request->headers->get('X-Banking-Request')) {
+            $this->addFlash('success', $message);
+
+            return $this->redirectToRoute('app_transaction_detail', ['id' => $id]);
+        }
+
+        return $this->renderDetail($hibiscus->transaction($id) ?? $t, $request, $categories, $message);
+    }
+
+    /** @param array<string, mixed> $t */
+    private function renderDetail(array $t, Request $request, CategoryRepository $categories, ?string $message = null, int $status = 200): Response
+    {
+        $id = (int) $t['id'];
+        $all = $categories->all();
+        $partial = 'fragment' === $request->headers->get('X-Banking-Request');
+        $response = $this->render($partial ? 'transactions/_detail.html.twig' : 'transactions/detail.html.twig', [
+            't' => $t,
+            'meta' => $categories->metaFor([$id])[$id] ?? null,
+            'splits' => $categories->splits($id),
+            'categories' => $all,
+            'category_tree' => $categories->tree(),
+            'message' => $message,
+            'is_error' => $status >= 400,
+        ], new Response(status: $status));
+        $response->headers->set('Vary', 'X-Banking-Request');
+        $response->headers->set('Cache-Control', 'no-store, private');
+
+        return $response;
+    }
+
+    /** "1.234,56", "1234.56", "12" → 1234.56; ungültig → null */
+    private static function money(mixed $value): ?float
+    {
+        if (!\is_string($value) || !preg_match('/^\s*(\d{1,3}(?:\.\d{3})+|\d+)(?:[,.](\d{1,2}))?\s*€?\s*$/u', $value, $m)) {
+            return null;
+        }
+
+        return (float) (str_replace('.', '', $m[1]).'.'.($m[2] ?? '0'));
     }
 
     private static function str(mixed $value, int $max): ?string

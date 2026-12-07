@@ -12,6 +12,7 @@
         <nav class="nav" aria-label="Hauptnavigation">
             <a href="{{ path('app_dashboard') }}" class="{{ route == 'app_dashboard' ? 'active' }}">{{ ui.icon('home') }}<span>Übersicht</span></a>
             <a href="{{ path('app_transactions') }}" class="{{ route == 'app_transactions' ? 'active' }}">{{ ui.icon('list') }}<span>Umsätze</span></a>
+            <a href="{{ path('app_categories') }}" class="{{ route starts with 'app_categor' or route starts with 'app_rule' ? 'active' }}">{{ ui.icon('tag') }}<span>Kategorien</span></a>
             <a href="{{ path('app_bank_access') }}" class="{{ route starts with 'app_bank_access' ? 'active' }}">{{ ui.icon('key') }}<span>Bankzugang</span></a>
         </nav>
         <div class="sidebar-foot">

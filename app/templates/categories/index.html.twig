@@ -1,0 +1,111 @@
+{% extends 'layout.html.twig' %}
+{% import '_categories.html.twig' as cat %}
+{% block title %}Kategorien{% endblock %}
+{% block heading %}Kategorien{% endblock %}
+{% block subheading %}<p class="muted">Regeln ordnen Umsätze automatisch zu. Was du von Hand zuordnest, bleibt immer so.</p>{% endblock %}
+
+{% block content %}
+<div class="cat-layout">
+    <section class="card">
+        <header class="card-head"><h2>Kategorien</h2>
+            <a class="link" href="{{ path('app_transactions', {kategorie: 'ohne'}) }}">Ohne Kategorie ansehen</a>
+        </header>
+        <ul class="cat-tree">
+            {% for node in tree %}
+                {% set groupCount = (counts[node.group.id] ?? 0) + node.children|reduce((c, ch) => c + (counts[ch.id] ?? 0), 0) %}
+                <li>
+                    <a class="cat-group" href="{{ path('app_transactions', {kategorie: node.group.id}) }}">
+                        <span class="cat-dot cat-g-{{ node.group.id }}"></span>{{ node.group.name }}
+                        <span class="muted">{{ groupCount }}</span>
+                    </a>
+                    {% if node.children is not empty %}
+                        <ul>
+                            {% for c in node.children %}
+                                <li><a href="{{ path('app_transactions', {kategorie: c.id}) }}">{{ c.name }} <span class="muted">{{ counts[c.id] ?? 0 }}</span></a></li>
+                            {% endfor %}
+                        </ul>
+                    {% endif %}
+                </li>
+            {% endfor %}
+        </ul>
+        <form class="inline-form" method="post" action="{{ path('app_category_create') }}">
+            <input type="hidden" name="_csrf_token" value="{{ csrf_token('category') }}">
+            <input class="input" name="name" maxlength="80" placeholder="Neue Kategorie" required aria-label="Name der neuen Kategorie">
+            <select class="input" name="parent" aria-label="Gruppe">
+                <option value="">als neue Gruppe</option>
+                {% for node in tree %}<option value="{{ node.group.id }}">in {{ node.group.name }}</option>{% endfor %}
+            </select>
+            <button class="btn btn-ghost btn-sm" type="submit">Anlegen</button>
+        </form>
+    </section>
+
+    <div>
+        <section class="card">
+            <header class="card-head"><h2>Neue Regel</h2></header>
+            <form class="rule-form" method="post" action="{{ path('app_rule_create') }}">
+                <input type="hidden" name="_csrf_token" value="{{ csrf_token('rule') }}">
+                <select class="input" name="field" aria-label="Feld">
+                    {% for key, label in fields %}<option value="{{ key }}">{{ label }}</option>{% endfor %}
+                </select>
+                <input class="input" name="pattern" maxlength="200" required placeholder="z. B. Stadtwerke" aria-label="Suchbegriff">
+                <select class="input" name="direction" aria-label="Richtung">
+                    <option value="0">Ein- und Ausgänge</option>
+                    <option value="-1">nur Ausgänge</option>
+                    <option value="1">nur Eingänge</option>
+                </select>
+                <select class="input" name="category" required aria-label="Kategorie">
+                    <option value="">→ Kategorie wählen</option>
+                    {{ cat.options(tree, null) }}
+                </select>
+                <button class="btn btn-primary btn-sm" type="submit">Regel speichern</button>
+            </form>
+        </section>
+
+        <section class="card">
+            <header class="card-head"><h2>Eigene Regeln</h2><span class="muted">{{ own_rules|length }}</span></header>
+            {% if own_rules is empty %}
+                <p class="muted">Noch keine. Im Detailbereich eines Umsatzes kannst du beim Zuordnen „Künftig … so zuordnen“ ankreuzen.</p>
+            {% else %}
+                <table class="rule-table">
+                    <tbody>
+                    {% for r in own_rules %}
+                        <tr>
+                            <td>{{ fields[r.field] ?? r.field }} <strong class="{{ r.field == 'iban' ? 'mono' }}">{{ r.pattern }}</strong>{% if r.direction != 0 %} <span class="muted">({{ r.direction < 0 ? 'Ausgänge' : 'Eingänge' }})</span>{% endif %}</td>
+                            <td>→ {{ cat.chip(categories, r.category_id) }}</td>
+                            <td class="col-action">
+                                <form method="post" action="{{ path('app_rule_delete', {id: r.id}) }}">
+                                    <input type="hidden" name="_csrf_token" value="{{ csrf_token('rule-delete' ~ r.id) }}">
+                                    <button class="icon-btn" type="submit" title="Regel löschen" aria-label="Regel löschen">×</button>
+                                </form>
+                            </td>
+                        </tr>
+                    {% endfor %}
+                    </tbody>
+                </table>
+            {% endif %}
+        </section>
+
+        <section class="card">
+            <details>
+                <summary><strong>Mitgelieferte Regeln</strong> <span class="muted">{{ builtin_rules|length }} · eigene Regeln haben Vorrang</span></summary>
+                <table class="rule-table">
+                    <tbody>
+                    {% for r in builtin_rules %}
+                        <tr>
+                            <td>{{ r.pattern }}{% if r.direction != 0 %} <span class="muted">({{ r.direction < 0 ? 'Ausgänge' : 'Eingänge' }})</span>{% endif %}</td>
+                            <td>→ {{ cat.chip(categories, r.category_id) }}</td>
+                            <td class="col-action">
+                                <form method="post" action="{{ path('app_rule_delete', {id: r.id}) }}">
+                                    <input type="hidden" name="_csrf_token" value="{{ csrf_token('rule-delete' ~ r.id) }}">
+                                    <button class="icon-btn" type="submit" title="Regel löschen" aria-label="Regel löschen">×</button>
+                                </form>
+                            </td>
+                        </tr>
+                    {% endfor %}
+                    </tbody>
+                </table>
+            </details>
+        </section>
+    </div>
+</div>
+{% endblock %}

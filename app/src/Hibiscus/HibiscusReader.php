@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Hibiscus;
 
+use Doctrine\DBAL\ArrayParameterType;
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\Exception as DBALException;
 use Doctrine\DBAL\ParameterType;
@@ -23,8 +24,22 @@ final class HibiscusReader
 
     public const PAGE_SIZE = 100;
 
-    public function __construct(private readonly Connection $connection)
+    public function __construct(
+        private readonly Connection $connection,
+        private readonly ?AccountNames $names = null,
+    ) {
+    }
+
+    /** Eigenen Anzeigenamen einsetzen; der Name aus Hibiscus bleibt als hibiscus_name erhalten. */
+    private function rename(array $row, string $idKey, string $nameKey): array
     {
+        $alias = $this->names?->all()[(int) ($row[$idKey] ?? 0)] ?? null;
+        if (null !== $alias) {
+            $row['hibiscus_name'] = $row[$nameKey] ?? null;
+            $row[$nameKey] = $alias;
+        }
+
+        return $row;
     }
 
     public function isAvailable(): bool
@@ -41,14 +56,16 @@ final class HibiscusReader
     /** @return list<array<string, mixed>> */
     public function accounts(): array
     {
-        return $this->connection->fetchAllAssociative(
+        $rows = $this->connection->fetchAllAssociative(
             'SELECT id, bezeichnung, name, kontonummer, blz, iban, bic, waehrung, kategorie,
-                    saldo, saldo_datum, saldo_available, flags
+                    saldo, saldo_datum, saldo_available, flags, acctype
                FROM konto
               WHERE flags IS NULL OR (flags & :disabled) = 0
            ORDER BY kategorie, bezeichnung, id',
             ['disabled' => self::KONTO_FLAG_DISABLED],
         );
+
+        return array_map(fn (array $r) => $this->rename($r, 'id', 'bezeichnung'), $rows);
     }
 
     /** @return array<int, int> Anzahl Umsätze je Konto-ID */
@@ -131,6 +148,16 @@ final class HibiscusReader
                 $qb->andWhere($where);
             }
         }
+        if (null !== $query->onlyIds) {
+            if ([] === $query->onlyIds) {
+                $qb->andWhere('1 = 0');
+            } else {
+                $qb->andWhere('u.id IN (:only)')->setParameter('only', $query->onlyIds, ArrayParameterType::INTEGER);
+            }
+        }
+        if (null !== $query->excludeIds && [] !== $query->excludeIds) {
+            $qb->andWhere('u.id NOT IN (:exclude)')->setParameter('exclude', $query->excludeIds, ArrayParameterType::INTEGER);
+        }
         if (null !== $query->accountId) {
             $qb->andWhere('u.konto_id = :konto')->setParameter('konto', $query->accountId, ParameterType::INTEGER);
         }
@@ -168,6 +195,7 @@ final class HibiscusReader
             ->fetchAllAssociative();
         foreach ($items as &$item) {
             $item['zweck_full'] = self::joinPurpose($item);
+            $item = $this->rename($item, 'konto_id', 'konto_bezeichnung');
         }
         unset($item);
 
@@ -175,6 +203,69 @@ final class HibiscusReader
             'items' => $items, 'total' => $total, 'page' => $page, 'pages' => $pages,
             'income' => (float) ($sums['income'] ?? 0), 'expense' => (float) ($sums['expense'] ?? 0),
         ];
+    }
+
+    /**
+     * Ein Umsatz mit allen Hibiscus-Feldern und den Daten des Kontos (für den Detailbereich).
+     *
+     * @return array<string, mixed>|null
+     */
+    public function transaction(int $id): ?array
+    {
+        $row = $this->connection->fetchAssociative(
+            'SELECT u.*, k.bezeichnung AS konto_bezeichnung, k.name AS konto_name, k.iban AS konto_iban,
+                    k.kontonummer AS konto_nummer, k.blz AS konto_blz, k.bic AS konto_bic, k.waehrung,
+                    t.name AS kategorie
+               FROM umsatz u
+               JOIN konto k ON k.id = u.konto_id
+          LEFT JOIN umsatztyp t ON t.id = u.umsatztyp_id
+              WHERE u.id = :id',
+            ['id' => $id],
+            ['id' => ParameterType::INTEGER],
+        );
+        if (false === $row) {
+            return null;
+        }
+        $row['zweck_full'] = self::joinPurpose($row);
+
+        return $this->rename($row, 'konto_id', 'konto_bezeichnung');
+    }
+
+    /** @return list<array<string, mixed>> alle Umsätze mit den Feldern, die Regeln brauchen */
+    public function transactionsForRules(): array
+    {
+        $rows = $this->connection->fetchAllAssociative(
+            'SELECT id, empfaenger_name, empfaenger_konto, zweck, zweck2, zweck3, art, betrag FROM umsatz',
+        );
+        foreach ($rows as &$row) {
+            $row['zweck_full'] = self::joinPurpose($row);
+        }
+
+        return $rows;
+    }
+
+    /** Ändert sich, sobald Umsätze dazukommen oder sich ändern (für die Regel-Auswertung). */
+    public function transactionsFingerprint(): string
+    {
+        return (string) json_encode($this->connection->fetchNumeric('SELECT COUNT(*), COALESCE(MAX(id), 0), COALESCE(SUM(CRC32(CONCAT_WS(\'|\', id, empfaenger_name, empfaenger_konto, zweck, betrag))), 0) FROM umsatz'));
+    }
+
+    /**
+     * IBANs der eigenen Konten: Darlehen/Bausparverträge (FinTS-Kontoart 40–49, 70–79) getrennt,
+     * denn Zahlungen dorthin sind Kreditraten bzw. Sparen, keine reinen Umbuchungen.
+     *
+     * @return array{transfer: list<string>, loan: list<string>, saving: list<string>}
+     */
+    public function ownIbans(): array
+    {
+        $out = ['transfer' => [], 'loan' => [], 'saving' => []];
+        foreach ($this->connection->fetchAllAssociative("SELECT iban, acctype FROM konto WHERE iban IS NOT NULL AND iban <> ''") as $k) {
+            $type = (int) $k['acctype'];
+            $key = $type >= 40 && $type < 50 ? 'loan' : ($type >= 70 && $type < 80 ? 'saving' : 'transfer');
+            $out[$key][] = (string) $k['iban'];
+        }
+
+        return $out;
     }
 
     /** @return list<array<string, mixed>> */
