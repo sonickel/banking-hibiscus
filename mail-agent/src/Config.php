@@ -26,7 +26,7 @@ final class Config
 
     public static function load(string $baseDir): self
     {
-        (new Dotenv())->usePutenv(false)->loadEnv($baseDir.'/.env', null, 'prod', [], true);
+        (new Dotenv())->usePutenv(false)->loadEnv($baseDir.'/.env', null, 'prod', [], false);
         $env = static fn (string $k, string $d = ''): string => trim((string) ($_ENV[$k] ?? $_SERVER[$k] ?? $d));
 
         $rules = Yaml::parseFile($baseDir.'/config/agent.yaml');
@@ -44,7 +44,7 @@ final class Config
             profile: '' !== $env('THUNDERBIRD_PROFILE') ? $env('THUNDERBIRD_PROFILE') : null,
             monthsBack: max(1, min(36, (int) $env('MONTHS_BACK', '24'))),
             ollamaUrl: '' !== $env('OLLAMA_URL') ? rtrim($env('OLLAMA_URL'), '/') : null,
-            ollamaModel: $env('OLLAMA_MODEL', 'qwen2.5:7b'),
+            ollamaModel: $env('OLLAMA_MODEL', 'qwen3.5:4b'),
             ollamaTimeout: max(10, (int) $env('OLLAMA_TIMEOUT', '180')),
             stateDir: $state,
             rules: $rules,

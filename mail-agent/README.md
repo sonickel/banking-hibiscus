@@ -33,11 +33,13 @@ SERVER_URL=http://localhost:8080
 
 ```sh
 curl -fsSL https://ollama.com/install.sh | sh
-ollama pull qwen2.5:7b
+ollama pull qwen3.5:4b
 ```
 
-Ein 7–8B-Modell mit 4 Bit braucht etwa 5 GB Grafikspeicher und passt auf die RTX 3060 mit 6 GB.
-Ein anderes Modell stellst du mit `OLLAMA_MODEL=…` in `.env.local` ein. Ohne Ollama: `OLLAMA_URL=` (leer).
+`qwen3.5:4b` (etwa 3,4 GB) passt mit Platz für lange Mails ganz in die 6 GB der RTX 3060.
+`qwen3.5:9b` (etwa 6,6 GB) ist genauer, passt aber nicht ganz in den Grafikspeicher und läuft dann teils
+auf der CPU, also langsamer. Vergleichen: `OLLAMA_MODEL=qwen3.5:9b bin/mail-agent run --dry-run --limit 20`.
+Ein anderes Modell stellst du dauerhaft mit `OLLAMA_MODEL=…` in `.env.local` ein. Ohne Ollama: `OLLAMA_URL=` (leer).
 
 **Prüfen:**
 

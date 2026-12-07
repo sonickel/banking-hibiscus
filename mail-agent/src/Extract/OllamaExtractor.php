@@ -101,6 +101,8 @@ final class OllamaExtractor
                     'stream' => false,
                     'format' => self::SCHEMA,
                     'options' => ['temperature' => 0, 'num_ctx' => 8192],
+                    // Denkmodus (Qwen3/3.5 u. a.) aus: schneller, und die Antwort ist direkt das JSON
+                    ...(preg_match('/qwen3|deepseek-r1|gpt-oss|magistral/i', $this->model) ? ['think' => false] : []),
                     'messages' => [
                         ['role' => 'system', 'content' => self::PROMPT],
                         ['role' => 'user', 'content' => $context."\n\nE-Mail:\n".$mail],
