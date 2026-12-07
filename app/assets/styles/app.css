@@ -533,3 +533,30 @@ details > summary { cursor: pointer; }
 .form-grid { display: grid; gap: .9rem; grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr)); }
 @media (max-width: 760px) { .loan-grid { grid-template-columns: 1fr; } .loan-head { flex-direction: column; } }
 @media (max-width: 760px) { .kpi { min-width: 0; } .kpis .kpi:not(.kpi-hero) .kpi-value { font-size: 1.2rem; } }
+
+/* ---------- Prognose ---------- */
+.kpis-4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+@media (max-width: 1100px) { .kpis-4 { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.legend { display: inline-flex; gap: .4rem; align-items: center; font-size: .8rem; color: var(--muted); }
+.lg { display: inline-block; width: .7rem; height: .7rem; border-radius: 3px; margin-left: .6rem; }
+.lg-in { background: var(--pos, #15803d); } .lg-out { background: var(--neg); } .lg-line { height: 3px; background: var(--accent); }
+.fc-chart { margin: .25rem 0 1rem; }
+.fc-chart svg { width: 100%; height: auto; display: block; overflow: visible; }
+.fc-axis { stroke: var(--border); }
+.fc-in { fill: color-mix(in srgb, #15803d 70%, transparent); }
+.fc-out { fill: color-mix(in srgb, #b42318 60%, transparent); }
+.fc-line { fill: none; stroke: var(--accent); stroke-width: 3; stroke-linejoin: round; }
+.table-scroll { overflow-x: auto; }
+.fc-table { max-width: none; }
+.fc-month summary { cursor: pointer; font-weight: 600; }
+.fc-month ul { list-style: none; margin: .4rem 0 .2rem; padding: 0; font-size: .82rem; text-align: left; min-width: 18rem; }
+.fc-month li { display: flex; justify-content: space-between; gap: 1rem; padding: .1rem 0; font-weight: 400; }
+.series-table th { text-align: left; font-size: .72rem; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); padding: .35rem .25rem; }
+.series-table .num, .rule-table .num { text-align: right; white-space: nowrap; }
+.series-table .sub { display: block; font-size: .75rem; }
+.series-table tr.is-ignored td { opacity: .5; }
+.series-table .col-actions { white-space: nowrap; text-align: right; }
+.series-table .col-actions form { display: inline-flex; gap: .35rem; align-items: center; }
+.badge-abo { display: inline-block; padding: 0 .45rem; border-radius: 999px; font-size: .68rem; font-weight: 700; color: #db2777; background: color-mix(in srgb, #db2777 12%, transparent); vertical-align: middle; }
+.abo-sum { margin: 0 0 .75rem; }
+.planned-form { margin-top: 1rem; grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr)); }

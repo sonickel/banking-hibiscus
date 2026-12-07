@@ -290,6 +290,28 @@ final class HibiscusReader
             ));
     }
 
+    /**
+     * Gebuchte Umsätze ab einem Datum auf normalen Konten (ohne Darlehen/Bausparen), für die Prognose.
+     *
+     * @return list<array{id: int, konto_id: int, datum: string, betrag: float, empfaenger_name: ?string, empfaenger_konto: ?string, zweck_full: string}>
+     */
+    public function transactionsSince(\DateTimeImmutable $from): array
+    {
+        $rows = $this->connection->fetchAllAssociative(
+            'SELECT u.id, u.konto_id, u.datum, u.betrag, u.empfaenger_name, u.empfaenger_konto, u.zweck, u.zweck2, u.zweck3
+               FROM umsatz u JOIN konto k ON k.id = u.konto_id
+              WHERE u.datum >= :from AND (u.flags IS NULL OR (u.flags & :notbooked) = 0)
+                AND (k.flags IS NULL OR (k.flags & :disabled) = 0) AND '.self::NOT_LOAN.'
+           ORDER BY u.datum, u.id',
+            ['from' => $from->format('Y-m-d'), 'notbooked' => self::UMSATZ_FLAG_NOTBOOKED, 'disabled' => self::KONTO_FLAG_DISABLED],
+        );
+
+        return array_map(static fn (array $r) => [
+            'id' => (int) $r['id'], 'konto_id' => (int) $r['konto_id'], 'datum' => (string) $r['datum'], 'betrag' => (float) $r['betrag'],
+            'empfaenger_name' => $r['empfaenger_name'], 'empfaenger_konto' => $r['empfaenger_konto'], 'zweck_full' => self::joinPurpose($r),
+        ], $rows);
+    }
+
     /** @return list<array<string, mixed>> */
     public function latestTransactions(int $limit = 8): array
     {
