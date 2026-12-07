@@ -37,6 +37,7 @@ final class DashboardController extends AbstractController
             'latest' => $hibiscus->latestTransactions(8),
             'sync' => $hibiscus->lastSyncByAccount(),
             'mode' => $bankMode->current(),
+            'syncStatus' => $bankMode->syncStatus(),
         ]);
     }
 }

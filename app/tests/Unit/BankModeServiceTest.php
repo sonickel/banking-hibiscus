@@ -6,6 +6,7 @@ namespace App\Tests\Unit;
 
 use App\BankMode\BankMode;
 use App\BankMode\BankModeService;
+use App\BankMode\SyncStatus;
 use PHPUnit\Framework\TestCase;
 
 final class BankModeServiceTest extends TestCase
@@ -51,5 +52,26 @@ final class BankModeServiceTest extends TestCase
         self::assertSame('gui', file_get_contents($this->dir.'/request'));
         $service->requestServer();
         self::assertSame('server', file_get_contents($this->dir.'/request'));
+    }
+
+    public function testReadsSyncStatusAndIgnoresGarbage(): void
+    {
+        $service = new BankModeService($this->dir, $this->dir.'/state');
+        self::assertSame(SyncStatus::UNKNOWN, $service->syncStatus()->scheduler);
+
+        file_put_contents($this->dir.'/sync', '{"scheduler":"stopped","next":null}');
+        self::assertTrue($service->syncStatus()->isStopped());
+
+        file_put_contents($this->dir.'/sync', '{"scheduler":"scheduled","next":"07.12.2026 16:00"}');
+        self::assertSame('07.12.2026 16:00', $service->syncStatus()->next);
+
+        file_put_contents($this->dir.'/sync', '{"scheduler":"<script>"}');
+        self::assertSame(SyncStatus::UNKNOWN, $service->syncStatus()->scheduler);
+    }
+
+    public function testSyncRequest(): void
+    {
+        (new BankModeService($this->dir, $this->dir.'/state'))->requestSync();
+        self::assertSame('sync', file_get_contents($this->dir.'/request'));
     }
 }

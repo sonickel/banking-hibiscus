@@ -52,6 +52,16 @@ final class BankAccessController extends AbstractController
         return $this->redirectToRoute('app_bank_access');
     }
 
+    #[Route('/bankzugang/abrufen', name: 'app_bank_access_sync', methods: ['POST'])]
+    public function sync(Request $request, BankModeService $bankMode): Response
+    {
+        $this->assertCsrf($request, 'bank_access');
+        $bankMode->requestSync();
+        $this->addFlash('success', 'Abruf gestartet. Falls die Bank eine Freigabe verlangt, kommt gleich eine Push-Meldung aufs Handy. Neue Umsätze erscheinen nach ein bis drei Minuten.');
+
+        return $this->redirectToRoute('app_dashboard');
+    }
+
     /**
      * Wird vom Webserver (Caddy forward_auth) vor jedem Zugriff auf /vnc/* aufgerufen.
      * Nur von innen erreichbar; Caddy blockiert /_intern/* von außen.

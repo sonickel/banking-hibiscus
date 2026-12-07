@@ -110,6 +110,14 @@ final class SecurityTest extends WebTestCase
         self::assertSame('gui', file_get_contents($this->bankModeDir.'/request'));
     }
 
+    public function testSyncButtonNeedsCsrf(): void
+    {
+        $this->client->loginUser($this->createUser(true));
+        $this->client->request('POST', '/bankzugang/abrufen', ['_csrf_token' => 'falsch']);
+        self::assertResponseStatusCodeSame(403);
+        self::assertFileDoesNotExist($this->bankModeDir.'/request');
+    }
+
     public function testNoPaymentRoutesExist(): void
     {
         $routes = static::getContainer()->get('router')->getRouteCollection();

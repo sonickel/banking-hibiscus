@@ -1,7 +1,7 @@
 #!/bin/bash
 # Schaltet Hibiscus zwischen Server-Betrieb und Fenster-Betrieb (für Einrichtung/TAN) um.
 # Läuft als root unter supervisord. Die Web-App (www-data) darf nur eine Anfrage-Datei
-# mit "gui" oder "server" ablegen; alles andere wird ignoriert.
+# mit "gui", "server" oder "sync" ablegen; alles andere wird ignoriert.
 set -uo pipefail
 # Anfrage-Verzeichnis: www-data darf hier schreiben. Zustand liegt getrennt in einem Verzeichnis,
 # in das nur root schreibt (sonst könnte www-data per Symlink root eine fremde Datei überschreiben lassen).
@@ -20,6 +20,25 @@ set_state() {
   chmod 644 "$tmp"; mv -f "$tmp" "$STATE"
   echo "[modectl] Modus: $mode"
 }
+SYNC_STATE="$STATE_DIR/sync"
+last_status=0
+write_sync_status() {
+  local tmp
+  tmp=$(mktemp "$STATE_DIR/.sync.XXXXXX")
+  if [ "$mode" = "server" ]; then
+    /usr/local/bin/hibiscus-admin status >"$tmp" 2>/dev/null || printf '{"scheduler":"unknown"}\n' >"$tmp"
+  else
+    printf '{"scheduler":"unknown","checked":%d}\n' "$(date +%s)" >"$tmp"
+  fi
+  chmod 644 "$tmp"; mv -f "$tmp" "$SYNC_STATE"
+  last_status=$(date +%s)
+}
+start_sync() {
+  echo "[modectl] Abruf angestoßen"
+  /usr/local/bin/hibiscus-admin sync || echo "[modectl] Abruf konnte nicht gestartet werden"
+  sleep 2; write_sync_status
+}
+
 is_running() { local out; out=$("${SUP[@]}" status "$1" 2>/dev/null); [[ "$out" =~ RUNNING|STARTING ]]; }
 
 to_server() {
@@ -53,9 +72,12 @@ while true; do
     case "$req" in
       gui)    [ "$mode" = "server" ] && to_gui ;;
       server) [ "$mode" = "gui" ] && to_server ;;
+      sync)   [ "$mode" = "server" ] && start_sync ;;
       *)      echo "[modectl] ungültige Anfrage ignoriert" ;;
     esac
   fi
+  # Zustand des automatischen Abrufs jede Minute für die Web-App festhalten.
+  [ $(( $(date +%s) - last_status )) -ge 60 ] && write_sync_status
   if [ "$mode" = "gui" ]; then
     # Hibiscus-Fenster wurde geschlossen oder die Zeit ist abgelaufen -> zurück in den Server-Betrieb.
     if ! is_running bankgui:hibiscus-gui; then

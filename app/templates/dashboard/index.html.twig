@@ -8,6 +8,26 @@
 {% block content %}
 {% if mode.isGui %}
     <a class="banner" href="{{ path('app_bank_access') }}">{{ ui.icon('key') }} Hibiscus ist gerade im Fenster-Modus geöffnet. Automatischer Abruf pausiert.</a>
+{% elseif mode.mode == 'server' %}
+    <section class="sync-bar {{ syncStatus.isStopped ? 'is-stopped' }}">
+        <span class="status-line">
+            {% if syncStatus.isStopped %}
+                <span class="dot warn"></span> <strong>Automatischer Abruf angehalten.</strong> Hibiscus pausiert nach einem Fehler, damit sich Fehlversuche nicht wiederholen.
+            {% elseif syncStatus.isRunning %}
+                <span class="dot ok"></span> Abruf läuft gerade …
+            {% elseif syncStatus.next %}
+                <span class="dot ok"></span> Nächster automatischer Abruf: {{ syncStatus.next }}
+            {% else %}
+                <span class="dot"></span> Status des Abrufs wird ermittelt …
+            {% endif %}
+        </span>
+        {% if not syncStatus.isRunning %}
+            <form method="post" action="{{ path('app_bank_access_sync') }}">
+                <input type="hidden" name="_csrf_token" value="{{ csrf_token('bank_access') }}">
+                <button class="btn {{ syncStatus.isStopped ? 'btn-primary' : 'btn-ghost' }}" type="submit">{{ syncStatus.isStopped ? 'Fortsetzen und jetzt abrufen' : 'Jetzt abrufen' }}</button>
+            </form>
+        {% endif %}
+    </section>
 {% endif %}
 
 <section class="kpis">

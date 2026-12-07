@@ -1,0 +1,70 @@
+#!/usr/bin/python3 -I
+"""hibiscus-admin status|sync: spricht als root mit der Verwaltungsseite des Payment Servers.
+
+status: gibt JSON mit dem Zustand des automatischen Abrufs aus (scheduler: scheduled|running|stopped|unknown).
+sync:   startet den angehaltenen Abruf-Dienst und stößt sofort eine Synchronisierung an.
+Das Master-Passwort liest nur dieses Skript (root); die Web-App bekommt es nie zu sehen.
+"""
+import base64
+import html
+import json
+import re
+import sys
+import time
+import urllib.error
+import urllib.parse
+import urllib.request
+
+BASE = "http://127.0.0.1:8090/hibiscus/index.html"
+
+
+def auth_header() -> str:
+    with open("/run/hibiscus/master.pw", "rb") as f:
+        pw = f.read().rstrip(b"\n")
+    return "Basic " + base64.b64encode(b"admin:" + pw).decode()
+
+
+def call(query: str = "", data: dict | None = None) -> str:
+    url = BASE + (("?" + query) if query else "")
+    body = urllib.parse.urlencode(data).encode() if data is not None else None
+    req = urllib.request.Request(url, data=body, headers={"Authorization": auth_header()})
+    with urllib.request.urlopen(req, timeout=20) as r:
+        return r.read().decode("iso-8859-1", "replace")
+
+
+def status() -> dict:
+    out = {"scheduler": "unknown", "next": None, "checked": int(time.time())}
+    try:
+        page = call()
+    except (urllib.error.URLError, OSError):
+        return out
+    if "Scheduler-Service gestoppt" in page:
+        out["scheduler"] = "stopped"
+    elif "Synchronisierung l" in page and "uft..." in page:
+        out["scheduler"] = "running"
+    else:
+        m = re.search(r"chste Synchronisierung:\s*([^<]+)<", page)
+        if m:
+            out["scheduler"] = "scheduled"
+            out["next"] = html.unescape(m.group(1)).strip()[:40]
+    return out
+
+
+def sync() -> None:
+    page = call()
+    if "Scheduler-Service gestoppt" in page:
+        call("action=start")
+    call(data={"action": "execute"})
+
+
+if __name__ == "__main__":
+    cmd = sys.argv[1] if len(sys.argv) > 1 else ""
+    if cmd == "status":
+        print(json.dumps(status()))
+    elif cmd == "sync":
+        try:
+            sync()
+        except (urllib.error.URLError, OSError) as e:
+            sys.exit(f"Abruf konnte nicht gestartet werden: {e}")
+    else:
+        sys.exit("Aufruf: hibiscus-admin status|sync")

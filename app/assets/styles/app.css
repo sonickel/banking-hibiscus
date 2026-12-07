@@ -238,3 +238,14 @@ body.auth {
     .vnc-frame { height: 70vh; }
 }
 .actions-row { margin-top: 1rem; }
+
+/* Status des automatischen Abrufs auf der Übersicht */
+.sync-bar {
+    display: flex; align-items: center; justify-content: space-between; gap: 1rem; flex-wrap: wrap;
+    padding: .7rem 1rem; margin-bottom: 1.25rem; border-radius: var(--radius-sm);
+    border: 1px solid var(--border); background: var(--surface);
+}
+.sync-bar .status-line { margin-bottom: 0; font-weight: 400; color: var(--muted); }
+.sync-bar.is-stopped { border-color: rgba(180, 83, 9, .35); background: rgba(180, 83, 9, .08); }
+.sync-bar.is-stopped .status-line { color: var(--text); }
+.sync-bar form { margin: 0; }
