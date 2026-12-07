@@ -161,6 +161,12 @@ setprop "$P" scheduler.exclude.from "${HIBISCUS_SYNC_EXCLUDE_FROM:-0}"
 setprop "$P" scheduler.exclude.to "${HIBISCUS_SYNC_EXCLUDE_TO:-6}"
 setprop "$P" tan.decoupled.tanhandler false
 setprop "$P" tan.decoupled.wait.seconds "${HIBISCUS_PUSHTAN_WAIT:-120}"
+# Hibiscus-Fenster: Startseiten-Hinweise zu Online-Updates/Plugin-Repositories ausblenden
+# (Updates kommen über ein neues Image, Jameica soll nichts nachladen).
+B="$J/cfg/de.willuhn.jameica.gui.boxes.Box.properties"
+touch "$B"
+setprop "$B" de.willuhn.jameica.gui.boxes.OnlineUpdates.enabled false
+setprop "$B" de.willuhn.jameica.gui.boxes.PluginRepositories.enabled false
 chown -R hibiscus:hibiscus "$J"; chmod 700 "$J"
 rm -f "$J/jameica.lock"
 
