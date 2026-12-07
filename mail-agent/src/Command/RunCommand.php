@@ -26,7 +26,8 @@ final class RunCommand extends Command
         $this->addOption('dry-run', null, InputOption::VALUE_NONE, 'Nur anzeigen, nichts an den Server senden')
             ->addOption('limit', null, InputOption::VALUE_REQUIRED, 'Höchstens so viele Mails auswerten')
             ->addOption('no-ai', null, InputOption::VALUE_NONE, 'Ohne Ollama, nur feste Parser')
-            ->addOption('skip-index', null, InputOption::VALUE_NONE, 'Index nicht aktualisieren');
+            ->addOption('skip-index', null, InputOption::VALUE_NONE, 'Index nicht aktualisieren')
+            ->addOption('resend-pdfs', null, InputOption::VALUE_NONE, 'PDFs aller schon gesendeten Belege noch einmal hochladen');
     }
 
     protected function execute(InputInterface $input, OutputInterface $output): int
@@ -47,6 +48,16 @@ final class RunCommand extends Command
         $llm = $input->getOption('no-ai') ? null : $this->services->llm();
         $output->writeln(\sprintf('%d Buchungen ohne Beleg seit %s. Auswertung %s.', \count($bookings), $since->format('d.m.Y'),
             null !== $llm ? 'mit '.$llm->model() : 'nur mit festen Parsern'));
+
+        if ($input->getOption('resend-pdfs')) {
+            $this->services->store()->markPdfsPending();
+        }
+        if (!$input->getOption('dry-run')) {
+            $retried = $this->services->agent(null)->retryPdfs(static fn (string $line) => $output->writeln($line));
+            if ($retried > 0) {
+                $output->writeln(\sprintf('%d fehlende PDFs nachgereicht.', $retried));
+            }
+        }
 
         $limit = null !== $input->getOption('limit') ? max(1, (int) $input->getOption('limit')) : null;
         $stats = $this->services->agent($llm, (bool) $input->getOption('dry-run'))->run(

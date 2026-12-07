@@ -140,6 +140,20 @@ final class Store
             ->execute([$umsatzId, $mailHash, $outcome, $detail, date('Y-m-d H:i:s')]);
     }
 
+    /** Alle gesendeten Belege mit PDF-Anhang zum erneuten Hochladen vormerken. */
+    public function markPdfsPending(): int
+    {
+        return (int) $this->db->exec("UPDATE evaluations SET detail = 'pdf-offen' WHERE outcome = 'sent'
+            AND mail_hash IN (SELECT mail_hash FROM mails WHERE has_pdf = 1)");
+    }
+
+    /** @return list<array<string, mixed>> gesendete Belege, deren PDF noch fehlt, mit Fundort der Mail */
+    public function pendingPdfs(): array
+    {
+        return $this->db->query("SELECT e.umsatz_id, e.mail_hash, m.folder, m.offset, m.length FROM evaluations e
+            JOIN mails m ON m.mail_hash = e.mail_hash WHERE e.outcome = 'sent' AND e.detail = 'pdf-offen' GROUP BY e.mail_hash")->fetchAll();
+    }
+
     /** @return array{mails: int, unique: int, folders: int, with_amounts: int, evaluated: int, sent: int} */
     public function stats(): array
     {
