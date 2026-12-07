@@ -59,6 +59,35 @@ final class Store
         $this->db->prepare('DELETE FROM folders WHERE path = ?')->execute([$path]);
     }
 
+    /**
+     * Entfernt alle Mails aus Ordnern, die nicht in der Liste stehen (Maildir: Dateien darunter).
+     *
+     * @param list<string> $keep
+     *
+     * @return int Anzahl entfernter Mails
+     */
+    public function forgetFoldersExcept(array $keep): int
+    {
+        $removed = 0;
+        foreach ($this->db->query('SELECT DISTINCT folder FROM mails')->fetchAll(\PDO::FETCH_COLUMN) as $folder) {
+            $inside = false;
+            foreach ($keep as $k) {
+                if ($folder === $k || str_starts_with($folder, $k.'/')) {
+                    $inside = true;
+                    break;
+                }
+            }
+            if (!$inside) {
+                $st = $this->db->prepare('DELETE FROM mails WHERE folder = ?');
+                $st->execute([$folder]);
+                $removed += $st->rowCount();
+            }
+        }
+        $this->db->exec('DELETE FROM folders WHERE path NOT IN (SELECT DISTINCT folder FROM mails)');
+
+        return $removed;
+    }
+
     public function hasMailAt(string $folder, int $offset): bool
     {
         $st = $this->db->prepare('SELECT 1 FROM mails WHERE folder = ? AND offset = ?');

@@ -31,7 +31,12 @@ final class Config
 
         $rules = Yaml::parseFile($baseDir.'/config/agent.yaml');
         if (is_file($baseDir.'/config/agent.local.yaml')) {
-            $rules = array_replace($rules, Yaml::parseFile($baseDir.'/config/agent.local.yaml') ?? []);
+            // Listen werden ergänzt, Händlernamen ergänzt bzw. überschrieben
+            foreach ((array) (Yaml::parseFile($baseDir.'/config/agent.local.yaml') ?? []) as $key => $value) {
+                $rules[$key] = \is_array($value) && \is_array($rules[$key] ?? null)
+                    ? (array_is_list($value) ? array_values(array_unique([...$rules[$key], ...$value])) : array_replace($rules[$key], $value))
+                    : $value;
+            }
         }
         $state = $env('STATE_DIR', 'var');
         if (!str_starts_with($state, '/')) {

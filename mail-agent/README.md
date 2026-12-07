@@ -58,7 +58,16 @@ Entfernen mit `bin/install-timer --remove`.
 | Datei | Inhalt |
 | --- | --- |
 | `.env.local` | Schlüssel, Server-Adresse, Thunderbird-Profil, Ollama, Monate zurück (Standard 24) |
-| `config/agent.local.yaml` | eigene Listen: übersprungene Ordner und Absender, Belegwörter, Händlernamen (Aufbau wie `config/agent.yaml`) |
+| `config/agent.local.yaml` | eigene Ergänzungen zu `config/agent.yaml`: weitere übersprungene Ordner und Absender, Belegwörter, Händlernamen. Listen werden ergänzt, nicht ersetzt. |
+
+Beispiel `config/agent.local.yaml`:
+
+```yaml
+skip_folders:
+  - BG Hubland
+```
+
+Ordner, die übersprungen werden, nimmt der nächste Lauf auch wieder aus dem Index.
 
 Das Thunderbird-Profil wird automatisch gefunden (`~/.thunderbird`, Flatpak, Snap). Die IMAP-Konten
 müssen „Nachrichten für alle Ordner dieses Kontos auf diesem Computer bereithalten“ eingeschaltet haben.

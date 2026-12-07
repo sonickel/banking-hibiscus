@@ -26,8 +26,8 @@ final class IndexCommand extends Command
         $t = microtime(true);
         $r = $this->services->indexer()->run($profile, static fn (string $f) => $output->isVerbose() && $output->writeln('  '.$f));
         $s = $this->services->store()->stats();
-        $output->writeln(\sprintf('Index: %d Ordner, %d Mails gelesen, %d aufgenommen (%.0f s). Insgesamt %d Mails, davon %d mit Beträgen.',
-            $r['folders'], $r['read'], $r['added'], microtime(true) - $t, $s['unique'], $s['with_amounts']));
+        $output->writeln(\sprintf('Index: %d Ordner, %d Mails gelesen, %d aufgenommen, %d entfernt (%.0f s). Insgesamt %d Mails, davon %d mit Beträgen.',
+            $r['folders'], $r['read'], $r['added'], $r['removed'], microtime(true) - $t, $s['unique'], $s['with_amounts']));
 
         return Command::SUCCESS;
     }

@@ -27,12 +27,14 @@ final class Indexer
     /**
      * @param callable(string): void|null $progress
      *
-     * @return array{folders: int, read: int, added: int}
+     * @return array{folders: int, read: int, added: int, removed: int}
      */
     public function run(string $profile, ?callable $progress = null): array
     {
         $folders = (new FolderScanner($this->config->list('skip_folders')))->folders($profile);
-        $stats = ['folders' => \count($folders), 'read' => 0, 'added' => 0];
+        $stats = ['folders' => \count($folders), 'read' => 0, 'added' => 0, 'removed' => 0];
+        // Ordner, die es nicht mehr gibt oder die jetzt übersprungen werden, aus dem Index nehmen
+        $stats['removed'] = $this->store->forgetFoldersExcept(array_column($folders, 'path'));
         foreach ($folders as $f) {
             $progress && $progress($f['label']);
             $r = 'maildir' === $f['type'] ? $this->maildir($f['path']) : $this->mbox($f['path']);
