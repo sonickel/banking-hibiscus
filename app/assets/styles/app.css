@@ -594,3 +594,5 @@ details > summary { cursor: pointer; }
 .token-card { max-width: 720px; }
 .receipt .tag { display: inline-block; background: var(--surface-2); border: 1px solid var(--border); border-radius: 999px; padding: 0 .5rem; font-size: .72rem; font-weight: 500; color: var(--muted); }
 .receipt .tag.tag-warn { color: var(--warn); border-color: transparent; background: rgba(180, 83, 9, .1); }
+.import-form { display: flex; flex-direction: column; gap: .5rem; margin-top: .75rem; }
+.import-form input[type=file] { padding: .45rem; }

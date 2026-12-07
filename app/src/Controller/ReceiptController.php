@@ -6,11 +6,13 @@ namespace App\Controller;
 
 use App\Hibiscus\HibiscusReader;
 use App\Receipt\AgentTokenRepository;
+use App\Receipt\AmazonImport;
 use App\Receipt\ReceiptFiles;
 use App\Receipt\ReceiptIngest;
 use App\Receipt\ReceiptRepository;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
+use Symfony\Component\HttpFoundation\File\UploadedFile;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpFoundation\ResponseHeaderBag;
@@ -43,6 +45,55 @@ final class ReceiptController extends AbstractController
             'tokens' => $tokens->all(),
             'kinds' => ReceiptIngest::KINDS,
         ]);
+    }
+
+    /** Amazon-Bestellhistorie (CSV) hochladen und Sendungen den Amazon-Buchungen zuordnen. */
+    #[Route('/belege/import/amazon', name: 'app_receipt_import_amazon', methods: ['POST'])]
+    public function importAmazon(Request $request, HibiscusReader $hibiscus, ReceiptIngest $ingest): Response
+    {
+        if (!$this->isCsrfTokenValid('receipt-import', (string) $request->request->get('_csrf_token'))) {
+            $this->addFlash('error', 'Sitzung abgelaufen. Bitte noch einmal versuchen.');
+
+            return $this->redirectToRoute('app_receipts');
+        }
+        $file = $request->files->get('file');
+        if (!$file instanceof UploadedFile || !$file->isValid() || $file->getSize() > AmazonImport::MAX_BYTES) {
+            $this->addFlash('error', 'Bitte die Datei „Order History.csv“ auswählen (höchstens 20 MB).');
+
+            return $this->redirectToRoute('app_receipts');
+        }
+        if (!$hibiscus->isAvailable()) {
+            $this->addFlash('error', 'Keine Bankdaten verfügbar.');
+
+            return $this->redirectToRoute('app_receipts');
+        }
+        try {
+            $shipments = AmazonImport::parse((string) file_get_contents($file->getPathname()));
+        } catch (\InvalidArgumentException $e) {
+            $this->addFlash('error', $e->getMessage());
+
+            return $this->redirectToRoute('app_receipts');
+        }
+        if ([] === $shipments) {
+            $this->addFlash('error', 'Die Datei enthält keine Bestellungen.');
+
+            return $this->redirectToRoute('app_receipts');
+        }
+
+        $since = new \DateTimeImmutable(min(array_column($shipments, 'order_date')));
+        $done = $this->receipts->bookingState()['done'];
+        $open = array_values(array_filter($hibiscus->transactionsSince($since->modify('-3 days')), static fn (array $t) => $t['betrag'] < 0 && !isset($done[$t['id']])));
+        $result = AmazonImport::match($shipments, $open);
+
+        $linked = $suggested = 0;
+        foreach ($result['matches'] as $m) {
+            $status = $ingest->ingest(AmazonImport::toReceipt($m['shipment'], $m['booking_id'], $m['confidence']))['status'];
+            'linked' === $status ? ++$linked : ++$suggested;
+        }
+        $this->addFlash('success', \sprintf('%d Sendungen gelesen: %d Buchungen verknüpft%s, %d ohne passende Buchung (z. B. älter als die Bankdaten, Gutscheine oder andere Zahlungsart).',
+            \count($shipments), $linked, $suggested > 0 ? \sprintf(', %d zum Prüfen', $suggested) : '', $result['unmatched']));
+
+        return $this->redirectToRoute('app_receipts');
     }
 
     #[Route('/belege/{id}/{action}', name: 'app_receipt_action', requirements: ['id' => '\d{1,10}', 'action' => 'bestaetigen|ablehnen'], methods: ['POST'])]

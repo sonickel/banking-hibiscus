@@ -3,7 +3,7 @@
 {% import '_money.html.twig' as m %}
 {% block title %}Belege{% endblock %}
 {% block heading %}Belege{% endblock %}
-{% block subheading %}<p class="muted">Rechnungen und Bestellungen aus deinen Mails, ausgewertet vom Mail-Dienst auf deinem PC.</p>{% endblock %}
+{% block subheading %}<p class="muted">Rechnungen und Bestellungen zu deinen Buchungen, aus der Amazon-Bestellhistorie und vom Mail-Dienst auf deinem PC.</p>{% endblock %}
 
 {% macro booking(t) %}
     {% import '_money.html.twig' as m %}
@@ -42,6 +42,17 @@
         </section>
     </div>
 
+    <div>
+    <section class="card">
+        <header class="card-head"><h2>Amazon-Bestellungen importieren</h2></header>
+        <p class="small">Bei Amazon unter Konto → Datenschutz → „Meine Daten anfordern“ die Kategorie „Ihre Bestellungen“ anfordern. Aus dem Download die Datei <code>Order History.csv</code> hier hochladen. Sie kann beliebig oft wieder hochgeladen werden.</p>
+        <form class="import-form" method="post" action="{{ path('app_receipt_import_amazon') }}" enctype="multipart/form-data">
+            <input type="hidden" name="_csrf_token" value="{{ csrf_token('receipt-import') }}">
+            <input class="input" type="file" name="file" accept=".csv,text/csv" required aria-label="Order History.csv">
+            <button class="btn btn-primary btn-sm" type="submit">Importieren</button>
+        </form>
+    </section>
+
     <section class="card">
         <header class="card-head"><h2>Mail-Dienst</h2></header>
         <p class="small">Der Mail-Dienst meldet sich mit einem eigenen Schlüssel an. Damit sieht er nur Buchungen ohne Beleg (Datum, Betrag, Empfänger, Zweck) und kann nur Belege anlegen.</p>
@@ -70,5 +81,6 @@
         </form>
         <p class="muted small">Einrichtung des Mail-Dienstes: siehe <code>mail-agent/README.md</code> im Repository.</p>
     </section>
+    </div>
 </div>
 {% endblock %}
