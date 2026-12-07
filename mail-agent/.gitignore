@@ -2,3 +2,4 @@
 /var/
 /.env.local
 /.phpunit.cache/
+/config/agent.local.yaml
