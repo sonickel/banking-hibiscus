@@ -601,3 +601,20 @@ details > summary { cursor: pointer; }
 .change-new summary { cursor: pointer; margin-top: .6rem; font-weight: 500; }
 @media (max-width: 640px) { .change-list li { grid-template-columns: minmax(0, 1fr) auto; } .change-list li .small { display: none; } }
 .receipt-pdf { display: inline-flex; flex-wrap: wrap; align-items: center; gap: .4rem; }
+
+/* ---------- Auswertung ---------- */
+.pie-layout { display: grid; grid-template-columns: minmax(16rem, 22rem) minmax(0, 1fr); gap: 2rem; align-items: start; }
+.pie svg { width: 100%; height: auto; display: block; }
+.pie path { stroke: var(--surface, #fff); stroke-width: 1.2; transition: opacity .15s; }
+.pie a:hover path { opacity: .8; }
+.pie-total { font-size: 18px; font-weight: 700; fill: currentColor; }
+.pie-label { font-size: 10px; fill: var(--muted); }
+.pie-table { width: 100%; border-collapse: collapse; }
+.pie-table th { text-align: left; font-size: .75rem; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); padding: .4rem .5rem; }
+.pie-table td { padding: .55rem .5rem; border-top: 1px solid var(--border); vertical-align: middle; }
+.pie-table td a { color: inherit; font-weight: 500; }
+.pie-table .small { margin-left: .4rem; }
+.swatch { display: inline-block; width: .75rem; height: .75rem; border-radius: 3px; margin-right: .5rem; vertical-align: -1px; }
+.share-bar { display: inline-block; width: 5rem; height: .4rem; background: var(--border); border-radius: 99px; margin-right: .6rem; vertical-align: middle; overflow: hidden; }
+.share-bar span { display: block; height: 100%; border-radius: 99px; }
+@media (max-width: 900px) { .pie-layout { grid-template-columns: 1fr; } .pie { max-width: 20rem; margin: 0 auto; } .share-bar { display: none; } }

@@ -1,0 +1,57 @@
+{% extends 'layout.html.twig' %}
+{% import '_money.html.twig' as m %}
+{% block title %}Auswertung{% endblock %}
+{% block heading %}Auswertung{% endblock %}
+{% block subheading %}<p class="muted">Wofür das Geld ausgegeben wurde{% if from %}, {{ from|date('d.m.Y') }} bis {{ (to ?? 'today')|date('d.m.Y') }}{% endif %}. Umbuchungen und Sparen zählen nicht mit, Erstattungen werden abgezogen.</p>{% endblock %}
+
+{% block content %}
+<form class="toolbar" method="get" data-autosubmit>
+    <label class="pill pill-select">
+        <span class="sr-only">Zeitraum</span>
+        <select name="zeitraum" onchange="this.form.submit()">
+            {% for key, label in periods %}<option value="{{ key }}" {{ period == key ? 'selected' }}>{{ label }}</option>{% endfor %}
+        </select>
+    </label>
+    {% if group %}<input type="hidden" name="gruppe" value="{{ group.id }}">{% endif %}
+    <noscript><button class="btn">Anzeigen</button></noscript>
+</form>
+
+<section class="card">
+    <header class="card-head">
+        <h2>{% if group %}<a class="link" href="{{ path('app_analysis', {zeitraum: period}) }}">Alle Ausgaben</a> › {{ group.name }}{% else %}Ausgaben nach Kategorie{% endif %}</h2>
+        <span class="muted">Summe {{ m.amount(-total) }}</span>
+    </header>
+    {% if slices is empty %}
+        <p class="muted">In diesem Zeitraum gibt es keine Ausgaben.</p>
+    {% else %}
+    <div class="pie-layout">
+        <figure class="pie">
+            <svg viewBox="0 0 200 200" role="img" aria-label="Ringdiagramm der Ausgaben">
+                {% for s in slices %}
+                    {% set href = s.drill ? path('app_analysis', {zeitraum: period, gruppe: s.id}) : path('app_transactions', {kategorie: s.id == 0 ? 'ohne' : s.id, zeitraum: period}) %}
+                    <a href="{{ href }}"><path d="{{ paths[loop.index0] }}" fill="{{ s.color }}"><title>{{ s.name }}: {{ s.amount|number_format(2, ',', '.') }} € ({{ (s.share * 100)|number_format(1, ',') }} %)</title></path></a>
+                {% endfor %}
+                <text x="100" y="96" text-anchor="middle" class="pie-total">{{ total|number_format(0, ',', '.') }} €</text>
+                <text x="100" y="114" text-anchor="middle" class="pie-label">{{ group ? group.name : 'Ausgaben' }}</text>
+            </svg>
+        </figure>
+        <table class="pie-table">
+            <thead><tr><th>Kategorie</th><th class="col-amount">Anteil</th><th class="col-amount">Betrag</th></tr></thead>
+            <tbody>
+            {% for s in slices %}
+                <tr>
+                    <td><span class="swatch" style="background: {{ s.color }}"></span>
+                        {% if s.drill %}<a href="{{ path('app_analysis', {zeitraum: period, gruppe: s.id}) }}">{{ s.name }}</a>
+                        {% else %}<a href="{{ path('app_transactions', {kategorie: s.id == 0 ? 'ohne' : s.id, zeitraum: period}) }}">{{ s.name }}</a>{% endif %}
+                        <span class="muted small">{{ s.count }} Buchung{{ s.count == 1 ? '' : 'en' }}</span></td>
+                    <td class="col-amount"><span class="share-bar"><span style="width: {{ (s.share * 100)|round(1) }}%; background: {{ s.color }}"></span></span>{{ (s.share * 100)|number_format(1, ',') }}&nbsp;%</td>
+                    <td class="col-amount">{{ m.amount(-s.amount) }}</td>
+                </tr>
+            {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    <p class="muted small">Klick auf eine Oberkategorie zeigt ihre Unterkategorien, eine Unterkategorie öffnet die Buchungen.</p>
+    {% endif %}
+</section>
+{% endblock %}
