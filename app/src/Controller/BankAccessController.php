@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Controller;
 
+use App\Sync\SyncSnapshot;
 use App\BankMode\BankModeService;
 use App\Entity\User;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
@@ -53,9 +54,10 @@ final class BankAccessController extends AbstractController
     }
 
     #[Route('/bankzugang/abrufen', name: 'app_bank_access_sync', methods: ['POST'])]
-    public function sync(Request $request, BankModeService $bankMode): Response
+    public function sync(Request $request, BankModeService $bankMode, SyncSnapshot $snapshot): Response
     {
         $this->assertCsrf($request, 'bank_access');
+        $snapshot->take();
         $bankMode->requestSync();
         $this->addFlash('success', 'Abruf gestartet. Falls die Bank eine Freigabe verlangt, kommt gleich eine Push-Meldung aufs Handy. Neue Umsätze erscheinen nach ein bis drei Minuten.');
 

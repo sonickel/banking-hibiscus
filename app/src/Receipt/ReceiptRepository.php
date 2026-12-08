@@ -107,8 +107,9 @@ final class ReceiptRepository
             return [];
         }
         try {
+            // Wert: 1 = Beleg ohne PDF, 2 = mindestens ein PDF vorhanden
             return array_map('intval', $this->connection->fetchAllKeyValue(
-                'SELECT umsatz_id, COUNT(*) FROM receipt WHERE status = ? AND umsatz_id IN (?) GROUP BY umsatz_id',
+                'SELECT umsatz_id, 1 + MAX(pdf_file IS NOT NULL) FROM receipt WHERE status = ? AND umsatz_id IN (?) GROUP BY umsatz_id',
                 [self::LINKED, $ids], [\Doctrine\DBAL\ParameterType::STRING, ArrayParameterType::INTEGER],
             ));
         } catch (DBALException) {

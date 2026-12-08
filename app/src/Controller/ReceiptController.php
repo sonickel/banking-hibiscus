@@ -81,7 +81,7 @@ final class ReceiptController extends AbstractController
     }
 
     #[Route('/belege/{id}/pdf', name: 'app_receipt_pdf', requirements: ['id' => '\d{1,10}'], methods: ['GET'])]
-    public function pdf(int $id, ReceiptFiles $files): Response
+    public function pdf(int $id, ReceiptFiles $files, Request $request): Response
     {
         $receipt = $this->receipts->find($id);
         $path = null !== $receipt && null !== $receipt['pdf_file'] ? $files->path($receipt['pdf_file']) : null;
@@ -90,7 +90,7 @@ final class ReceiptController extends AbstractController
         }
         $response = new BinaryFileResponse($path, 200, ['Content-Type' => 'application/pdf', 'Cache-Control' => 'no-store, private']);
         $name = (string) ($receipt['pdf_name'] ?: 'Rechnung.pdf');
-        $response->setContentDisposition(ResponseHeaderBag::DISPOSITION_INLINE, $name, 'Rechnung.pdf');
+        $response->setContentDisposition($request->query->getBoolean('download') ? ResponseHeaderBag::DISPOSITION_ATTACHMENT : ResponseHeaderBag::DISPOSITION_INLINE, $name, 'Rechnung.pdf');
 
         return $response;
     }

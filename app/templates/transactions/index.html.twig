@@ -105,7 +105,7 @@
                             {% set purpose = t.zweck_full %}
                             <td class="col-purpose"><span class="purpose" title="{{ purpose }}">{{ purpose }}</span></td>
                             {% set mt = meta[t.id] ?? null %}
-                            <td class="col-cat" data-cat-cell>{% if mt and mt.splits > 0 %}<span class="cat-chip cat-split" title="Aufgeteilt">Aufgeteilt</span>{% elseif mt %}{{ cat.chip(categories, mt.category_id, mt.source) }}{% endif %}{% if mt and mt.note %}<span class="note-dot" title="{{ mt.note }}">●</span>{% endif %}{% if receipt_counts[t.id] ?? false %}<span class="receipt-dot" title="Beleg vorhanden">{{ ui.icon('clip') }}</span>{% endif %}</td>
+                            <td class="col-cat" data-cat-cell>{% if mt and mt.splits > 0 %}<span class="cat-chip cat-split" title="Aufgeteilt">Aufgeteilt</span>{% elseif mt %}{{ cat.chip(categories, mt.category_id, mt.source) }}{% endif %}{% if mt and mt.note %}<span class="note-dot" title="{{ mt.note }}">●</span>{% endif %}{% set rc = receipt_counts[t.id] ?? 0 %}{% if rc == 2 %}<span class="receipt-dot" title="Beleg mit PDF">{{ ui.icon('clip') }}</span>{% elseif rc == 1 %}<span class="receipt-dot" title="Beleg (ohne PDF)">{{ ui.icon('receipt') }}</span>{% endif %}</td>
                             {% if all_accounts %}<td class="col-account">{{ t.konto_bezeichnung ?: t.konto_name }}</td>{% endif %}
                             <td class="col-amount">{{ m.amount(t.betrag, t.waehrung, true) }}</td>
                             <td class="col-amount col-balance">{{ t.saldo is not null ? m.amount(t.saldo, t.waehrung) }}</td>

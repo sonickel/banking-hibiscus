@@ -314,6 +314,25 @@ final class HibiscusReader
         ], $rows);
     }
 
+    public function maxTransactionId(): int
+    {
+        return (int) $this->connection->fetchOne('SELECT COALESCE(MAX(id), 0) FROM umsatz');
+    }
+
+    /** @return list<array<string, mixed>> Umsätze, die nach einer ID dazugekommen sind (neueste zuerst, höchstens 200) */
+    public function transactionsAfterId(int $id): array
+    {
+        $rows = $this->connection->fetchAllAssociative(
+            'SELECT u.id, u.konto_id, u.datum, u.betrag, u.empfaenger_name, u.zweck, u.zweck2, u.zweck3, u.art, k.bezeichnung AS konto_bezeichnung, k.name AS konto_name, k.waehrung
+               FROM umsatz u JOIN konto k ON k.id = u.konto_id
+              WHERE u.id > ? AND (k.flags IS NULL OR (k.flags & ?) = 0)
+           ORDER BY u.datum DESC, u.id DESC LIMIT 200',
+            [$id, self::KONTO_FLAG_DISABLED],
+        );
+
+        return array_map(fn (array $r) => $this->rename($r + ['zweck_full' => self::joinPurpose($r)], 'konto_id', 'konto_bezeichnung'), $rows);
+    }
+
     /** @return list<array<string, mixed>> */
     public function latestTransactions(int $limit = 8): array
     {
