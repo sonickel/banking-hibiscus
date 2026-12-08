@@ -34,21 +34,31 @@
             <span class="form-label">Kategorie
                 {%- if meta and meta.source == 'rule' %} <span class="muted">· per Regel</span>{% elseif meta and meta.source == 'manual' %} <span class="muted">· von Hand</span>{% elseif meta and meta.source == 'receipt' %} <span class="muted">· aus Beleg</span>{% endif -%}
             </span>
-            <select name="category" class="input" data-combo data-create-url="{{ path('app_category_create', {format: 'json'}) }}" data-create-token="{{ csrf_token('category') }}">
+            <select name="category" class="input" data-combo data-autosave data-create-url="{{ path('app_category_create', {format: 'json'}) }}" data-create-token="{{ csrf_token('category') }}">
                 <option value="">– automatisch über Regeln –</option>
                 {{ cat.options(category_tree, current) }}
             </select>
         </label>
-        {% if t.empfaenger_name or t.empfaenger_konto %}
-            <label class="check-row">
-                <input type="checkbox" name="remember" value="1">
-                <span>Künftig alle {{ t.betrag < 0 ? 'Zahlungen an' : 'Eingänge von' }} „{{ t.empfaenger_name ?: t.empfaenger_konto }}“ so zuordnen</span>
+
+        <details class="cat-more" {{ (meta.note ?? false) or splits is not empty ? 'open' }}>
+            <summary>Regel, Notiz, Aufteilen{% if meta.note ?? false %} <span class="muted">· Notiz</span>{% endif %}{% if splits is not empty %} <span class="muted">· aufgeteilt</span>{% endif %}</summary>
+
+            <fieldset class="rule-box">
+                <label class="check-row"><input type="checkbox" name="remember" value="1" data-rule-toggle> <span>Künftig so zuordnen, wenn …</span></label>
+                <div class="rule-conds">
+                    {% if t.empfaenger_name or t.empfaenger_konto %}
+                        <label class="check-row"><input type="checkbox" name="rule_party" value="1" checked> <span>{{ t.betrag < 0 ? 'Empfänger' : 'Auftraggeber' }} „{{ t.empfaenger_name ?: t.empfaenger_konto }}“{% if t.empfaenger_konto %} <span class="muted small">(IBAN)</span>{% endif %}</span></label>
+                    {% endif %}
+                    <label class="check-row"><input type="checkbox" name="rule_amount" value="1"> <span>Betrag genau {{ t.betrag|abs|number_format(2, ',', '.') }} €</span></label>
+                    <input class="input" name="rule_purpose" maxlength="200" placeholder="Verwendungszweck enthält … (optional)" aria-label="Verwendungszweck enthält">
+                    <p class="muted small">Alle angehakten Bedingungen müssen zutreffen. Gilt nur für {{ t.betrag < 0 ? 'Ausgänge' : 'Eingänge' }}.</p>
+                </div>
+            </fieldset>
+
+            <label class="form-row">
+                <span class="form-label">Notiz</span>
+                <textarea name="note" class="input" rows="2" maxlength="2000" placeholder="z. B. wofür war das?">{{ meta.note ?? '' }}</textarea>
             </label>
-        {% endif %}
-        <label class="form-row">
-            <span class="form-label">Notiz</span>
-            <textarea name="note" class="input" rows="2" maxlength="2000" placeholder="z. B. wofür war das?">{{ meta.note ?? '' }}</textarea>
-        </label>
 
         <details class="splits" {{ splits is not empty ? 'open' }}>
             <summary>Aufteilen{% if splits is not empty %} <span class="muted">({{ splits|length }})</span>{% endif %}</summary>
@@ -71,7 +81,8 @@
             </div>
         </details>
 
-        <div class="form-actions"><button class="btn btn-primary btn-sm" type="submit">Speichern</button></div>
+            <div class="form-actions"><button class="btn btn-primary btn-sm" type="submit">Speichern</button></div>
+        </details>
     </form>
 
     {% if t.zweck_full %}

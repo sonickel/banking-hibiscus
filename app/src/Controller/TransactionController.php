@@ -151,10 +151,16 @@ final class TransactionController extends AbstractController
 
         $message = 'Gespeichert.';
         if ($request->request->getBoolean('remember') && null !== $categoryId) {
+            // Bedingungen frei kombinierbar: Empfänger/IBAN, genauer Betrag, Verwendungszweck enthält
             $iban = RuleMatcher::normalizeIban((string) ($t['empfaenger_konto'] ?? ''));
             $name = trim((string) ($t['empfaenger_name'] ?? ''));
-            if ('' !== $iban || '' !== $name) {
-                $categories->addRule($categoryId, '' !== $iban ? 'iban' : 'name', '' !== $iban ? $iban : mb_substr($name, 0, 200), $sign);
+            $party = $request->request->getBoolean('rule_party') && ('' !== $iban || '' !== $name);
+            $ruleAmount = $request->request->getBoolean('rule_amount') ? $total : null;
+            $rulePurpose = (string) self::str($request->request->get('rule_purpose'), 200);
+            if ($party || null !== $ruleAmount || '' !== $rulePurpose) {
+                $field = $party ? ('' !== $iban ? 'iban' : 'name') : 'any';
+                $pattern = $party ? ('' !== $iban ? $iban : mb_substr($name, 0, 200)) : '';
+                $categories->addRule($categoryId, $field, $pattern, $sign, $ruleAmount, $rulePurpose);
                 $changed = $categorizer->run(true);
                 $message = \sprintf('Gespeichert. Regel gemerkt%s.', $changed > 0 ? \sprintf(', %d weitere Umsätze zugeordnet', $changed) : '');
             }
@@ -193,6 +199,12 @@ final class TransactionController extends AbstractController
     }
 
     /** "1.234,56", "1234.56", "12" → 1234.56; ungültig → null */
+    /** Betrag wie "12,90" oder "1.234,56" (ohne Vorzeichen) */
+    public static function parseAmount(mixed $value): ?float
+    {
+        return self::money($value);
+    }
+
     private static function money(mixed $value): ?float
     {
         if (!\is_string($value) || !preg_match('/^\s*(\d{1,3}(?:\.\d{3})+|\d+)(?:[,.](\d{1,2}))?\s*€?\s*$/u', $value, $m)) {

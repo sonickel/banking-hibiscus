@@ -82,23 +82,25 @@ final class CategoryRepository
     public function rules(bool $withBuiltin = true): array
     {
         return $this->connection->fetchAllAssociative(
-            'SELECT r.id, r.category_id, r.field, r.pattern, r.direction, r.priority, r.builtin, r.created_at, c.name AS category_name
+            'SELECT r.id, r.category_id, r.field, r.pattern, r.amount, r.purpose_contains, r.direction, r.priority, r.builtin, r.created_at, c.name AS category_name
                FROM category_rule r JOIN category c ON c.id = r.category_id'
             .($withBuiltin ? '' : ' WHERE r.builtin = 0').' ORDER BY r.builtin, r.priority DESC, r.created_at DESC, r.id DESC',
         );
     }
 
-    public function addRule(int $categoryId, string $field, string $pattern, int $direction = 0): int
+    public function addRule(int $categoryId, string $field, string $pattern, int $direction = 0, ?float $amount = null, ?string $purpose = null): int
     {
-        // Gleiche Regel nicht doppelt: vorhandene eigene Regel für dasselbe Feld/Muster umhängen
-        $existing = $this->connection->fetchOne('SELECT id FROM category_rule WHERE builtin = 0 AND field = ? AND pattern = ?', [$field, $pattern]);
+        $amount = null !== $amount ? number_format(abs($amount), 2, '.', '') : null;
+        $purpose = null !== $purpose && '' !== trim($purpose) ? trim($purpose) : null;
+        // Gleiche Regel nicht doppelt: vorhandene eigene Regel mit denselben Bedingungen umhängen
+        $existing = $this->connection->fetchOne('SELECT id FROM category_rule WHERE builtin = 0 AND field = ? AND pattern = ? AND amount <=> ? AND purpose_contains <=> ?', [$field, $pattern, $amount, $purpose]);
         if (false !== $existing) {
             $this->connection->update('category_rule', ['category_id' => $categoryId, 'direction' => $direction], ['id' => (int) $existing]);
 
             return (int) $existing;
         }
         $this->connection->insert('category_rule', [
-            'category_id' => $categoryId, 'field' => $field, 'pattern' => $pattern, 'direction' => $direction,
+            'category_id' => $categoryId, 'field' => $field, 'pattern' => $pattern, 'direction' => $direction, 'amount' => $amount, 'purpose_contains' => $purpose,
             'priority' => 100, 'builtin' => 0, 'created_at' => (new \DateTimeImmutable())->format('Y-m-d H:i:s'),
         ]);
 
@@ -246,6 +248,6 @@ final class CategoryRepository
     /** Ändert sich, sobald Regeln hinzukommen, wegfallen oder umgehängt werden. */
     public function rulesFingerprint(): string
     {
-        return (string) json_encode($this->connection->fetchNumeric('SELECT COUNT(*), COALESCE(MAX(id), 0), COALESCE(SUM(category_id * 7 + direction + CHAR_LENGTH(pattern)), 0) FROM category_rule'));
+        return (string) json_encode($this->connection->fetchNumeric('SELECT COUNT(*), COALESCE(MAX(id), 0), COALESCE(SUM(category_id * 7 + direction + CHAR_LENGTH(pattern) + COALESCE(amount, 0) * 13 + COALESCE(CHAR_LENGTH(purpose_contains), 0) * 3), 0) FROM category_rule'));
     }
 }

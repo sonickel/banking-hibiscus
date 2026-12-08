@@ -349,10 +349,15 @@ const initCombos = (root) => {
         let cursor = -1;
 
         const choose = (opt) => {
+            const changed = sel.value !== opt.value;
             sel.value = opt.value;
             sel.dispatchEvent(new Event('change', { bubbles: true }));
             input.value = label();
             close();
+            // Schnell ändern: Kategorie sofort speichern
+            if (sel.hasAttribute('data-autosave') && sel.form && (changed || opt.dataset.fresh)) {
+                sel.form.requestSubmit();
+            }
         };
         const close = () => {
             list.hidden = true;
@@ -444,6 +449,7 @@ const initCombos = (root) => {
                         group.label = data.name;
                         sel.append(group);
                     }
+                    opt.dataset.fresh = '1';
                     group.append(opt);
                     create.hidden = true;
                     choose(opt);
