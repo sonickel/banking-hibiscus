@@ -22,7 +22,7 @@ final class ItemCategorizer
         604 => ['buch', 'roman', 'taschenbuch', 'gebundene ausgabe', 'kindle edition', 'hörbuch', 'blu-ray', 'dvd', 'cd', 'vinyl', 'zeitschrift'],
         606 => ['schraube', 'dübel', 'bohrer', 'bohrschrauber', 'akkuschrauber', 'säge', 'werkzeug', 'zange', 'hammer', 'bit-set', 'bits', 'kleber',
             'silikon', 'farbe', 'pinsel', 'garten', 'pflanze', 'erde', 'dünger', 'rasen', 'schlauch', 'bosch', 'makita', 'einhell', 'wera'],
-        204 => ['küche', 'pfanne', 'topf', 'messer', 'teller', 'tasse', 'glas', 'handtuch', 'bettwäsche', 'kissen', 'decke', 'lampe', 'regal',
+        204 => ['küche', 'seifenspender', 'desinfektionsspender', 'pfanne', 'topf', 'messer', 'teller', 'tasse', 'glas', 'handtuch', 'bettwäsche', 'kissen', 'decke', 'lampe', 'regal',
             'aufbewahrung', 'staubsauger', 'wasserkocher', 'kaffeemaschine', 'filter', 'spülmaschine', 'waschmittel', 'müllbeutel', 'vorhang'],
         502 => ['zahnbürste', 'zahnpasta', 'shampoo', 'duschgel', 'deo', 'creme', 'rasierer', 'rasierklinge', 'sonnencreme', 'aufsteckbürsten', 'oral-b', 'sonicare'],
         901 => ['tabletten', 'nasenspray', 'pflaster', 'vitamin', 'apotheke', 'medikament'],

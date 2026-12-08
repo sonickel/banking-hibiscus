@@ -135,4 +135,14 @@ final class ParsingTest extends TestCase
         self::assertSame('.exe ausführen - T-Shirt / XL / Dunkelrot', $h['items'][1]['name']);
         self::assertSame(21.95, $h['items'][1]['price']);
     }
+
+    public function testAmazonTextItems(): void
+    {
+        $text = "Bestellnr.\n306-2917997-4398706\n\n* AUVON Tablettenbox 7 Tage Morgens Mittags Abends Nachts, Medikamentenbox\n  Menge: 1\n  8.46 EUR\n\n* Automatisch Desinfektionsspender, Dalugo 400ml Seifenspender\n  Menge: 2\n  14.44 EUR\n\nSumme\n37.34 EUR";
+        $items = Hints::amazonItems($text);
+        self::assertCount(2, $items);
+        self::assertSame(2, $items[1]['qty']);
+        self::assertSame(14.44, $items[1]['price']);
+        self::assertStringStartsWith('AUVON Tablettenbox', $items[0]['name']);
+    }
 }

@@ -41,7 +41,7 @@ final class Hints
                 $h['url'] = 'https://www.amazon.'.$tld.'/gp/your-account/order-details?orderID='.$x[1];
                 $h['kind'] = 'invoice' === $h['kind'] ? 'invoice' : 'order';
             }
-            $h['items'] = self::lineItems($m->text);
+            $h['items'] = self::amazonItems($m->text) ?: self::lineItems($m->text);
             // Betreff: Bestellt: „Produkt …“ und 2 weitere Artikel
             if ([] === $h['items'] && preg_match('/(?:Bestellt|Versandt|Zugestellt|Ordered|Shipped)\s*:\s*["„“»]?(.+?)["“”«]?(?:\s+und\s+\d+\s+(?:weitere?r?|mehr)\s+Artikel|\s+and\s+\d+\s+more\s+items?)?$/iu', $m->subject, $x)) {
                 $h['items'][] = ['name' => (string) preg_replace('/^[\s"„“”»«]+|[\s"„“”»«….]+$/u', '', $x[1]), 'qty' => 1, 'price' => null];
@@ -93,9 +93,9 @@ final class Hints
         foreach (preg_split('/\n/u', $text) ?: [] as $line) {
             // Tabellenzeile "Name<TAB>Einzelpreis<TAB>Menge<TAB>Betrag" (PayPal-Warenkorb u. ä.)
             $cells = array_values(array_filter(array_map(static fn (string $c) => trim($c, " \t\u{00A0}"), explode("\t", $line)), static fn (string $c) => '' !== $c));
-            if (\count($cells) >= 4 && preg_match('/\pL/u', $cells[0]) && preg_match('/^\d{1,3}$/', $cells[2]) && null !== ($sum = self::money($cells[3])) && null !== self::money($cells[1])) {
+            if (\count($cells) >= 4 && preg_match('/\pL/u', $cells[0]) && preg_match('/^\d{1,3}$/', $cells[2]) && null !== self::money($cells[3]) && null !== self::money($cells[1])) {
                 if (!preg_match('/gesamt|summe|versand|verpackung|rabatt|gutschein/iu', $cells[0])) {
-                    $items[] = ['name' => mb_substr($cells[0], 0, 150), 'qty' => (int) $cells[2], 'price' => $sum];
+                    $items[] = ['name' => mb_substr($cells[0], 0, 150), 'qty' => (int) $cells[2], 'price' => self::money($cells[1])];
                 }
                 continue;
             }
@@ -108,6 +108,25 @@ final class Hints
             $items[] = ['name' => trim($x[2], " \t:"), 'qty' => '' !== $x[1] ? (int) $x[1] : 1, 'price' => (float) str_replace(['.', ','], ['', '.'], $x[3])];
             if (\count($items) >= 30) {
                 break;
+            }
+        }
+
+        return $items;
+    }
+
+    /**
+     * Amazon-Bestellmail (Textteil): "* Artikelname\n  Menge: 2\n  14.44 EUR" (Preis je Stück).
+     *
+     * @return list<array{name: string, qty: int, price: ?float}>
+     */
+    public static function amazonItems(string $text): array
+    {
+        $items = [];
+        if (preg_match_all('/^\s*\*\s+(\S.{2,400}?)\s*\n\s*Menge:\s*(\d{1,3})\s*\n\s*(?:EUR\s?|€\s?)?(\d{1,5}(?:[.,]\d{3})*[.,]\d{2})\s*(?:EUR|€)?\s*$/mu', $text, $m, PREG_SET_ORDER)) {
+            foreach (\array_slice($m, 0, 30) as $x) {
+                $num = preg_replace('/[.,](?=\d{3}\b)/', '', $x[3]);
+                $name = (string) preg_replace('/\s+/u', ' ', $x[1]);
+                $items[] = ['name' => mb_strlen($name) > 150 ? rtrim(mb_substr($name, 0, 149)).'…' : $name, 'qty' => (int) $x[2], 'price' => (float) str_replace(',', '.', (string) $num)];
             }
         }
 
