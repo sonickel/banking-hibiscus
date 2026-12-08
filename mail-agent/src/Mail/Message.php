@@ -44,7 +44,8 @@ final class Message
 
         $text = (string) $msg->getTextContent();
         $html = (string) $msg->getHtmlContent();
-        if ('' !== $html && mb_strlen(trim($text)) < 200) {
+        // Kurzer Textteil oder Warenkorb-Tabelle (PayPal): HTML ist dann aussagekräftiger
+        if ('' !== $html && (mb_strlen(trim($text)) < 200 || str_contains($html, 'cartDetails'))) {
             $text = self::htmlToText($html);
         }
 
@@ -82,6 +83,8 @@ final class Message
     public static function htmlToText(string $html): string
     {
         $html = (string) preg_replace('#<(script|style|head)\b[^>]*>.*?</\1>#is', ' ', $html);
+        // Zeilenumbrüche zwischen Tags entfernen, damit Tabellenzeilen auf einer Zeile bleiben
+        $html = (string) preg_replace('#>\s*\n\s*<#', '><', $html);
         $html = (string) preg_replace('#<br\s*/?>|</(p|div|tr|li|h\d|table)>#i', "\n", $html);
         $html = (string) preg_replace('#</t[dh]>#i', "\t", $html);
 
@@ -91,7 +94,9 @@ final class Message
     private static function clean(string $text): string
     {
         $text = str_replace(["\r\n", "\r", "\u{00A0}"], ["\n", "\n", ' '], $text);
-        $text = (string) preg_replace('/[ \t]+/u', ' ', $text);
+        // Tabs bleiben als Spaltentrenner erhalten (Tabellenzeilen aus HTML)
+        $text = (string) preg_replace('/ *\t[ \t]*/u', "\t", $text);
+        $text = (string) preg_replace('/ {2,}/u', ' ', $text);
         $text = (string) preg_replace('/\n\s*\n+/u', "\n\n", $text);
 
         return trim($text);

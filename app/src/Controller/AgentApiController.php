@@ -48,13 +48,15 @@ final class AgentApiController extends AbstractController
         if ($since < $limit) {
             $since = $limit;
         }
+        // refresh=1: auch Buchungen mit Beleg, damit verbesserte Parser die Belege neu füllen
+        $refresh = $request->query->getBoolean('refresh');
         $state = $this->receipts->bookingState();
         $assign = $this->categories->allAssignments();
 
         $out = [];
         foreach ($this->hibiscus->transactionsSince($since) as $tx) {
             $cat = $assign[$tx['id']]['category_id'] ?? null;
-            if ($tx['betrag'] >= 0 || isset($state['done'][$tx['id']]) || \in_array($cat, self::NO_RECEIPT_CATEGORIES, true)) {
+            if ($tx['betrag'] >= 0 || (!$refresh && isset($state['done'][$tx['id']])) || \in_array($cat, self::NO_RECEIPT_CATEGORIES, true)) {
                 continue;
             }
             $out[] = [

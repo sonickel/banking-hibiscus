@@ -23,9 +23,11 @@ final class ServerClient
     }
 
     /** @return list<array{id: int, date: string, amount: float, name: string, iban: string, purpose: string, skip_mails: list<string>}> */
-    public function bookings(\DateTimeImmutable $since): array
+    public function bookings(\DateTimeImmutable $since, bool $refresh = false): array
     {
-        return $this->request('GET', '/api/agent/bookings', ['query' => ['since' => $since->format('Y-m-d')]])->toArray()['bookings'] ?? [];
+        $query = ['since' => $since->format('Y-m-d')] + ($refresh ? ['refresh' => '1'] : []);
+
+        return $this->request('GET', '/api/agent/bookings', ['query' => $query])->toArray()['bookings'] ?? [];
     }
 
     /** @param array<string, mixed> $receipt @return array{id: int, status: string} */

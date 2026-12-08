@@ -27,7 +27,8 @@ final class RunCommand extends Command
             ->addOption('limit', null, InputOption::VALUE_REQUIRED, 'Höchstens so viele Mails auswerten')
             ->addOption('no-ai', null, InputOption::VALUE_NONE, 'Ohne Ollama, nur feste Parser')
             ->addOption('skip-index', null, InputOption::VALUE_NONE, 'Index nicht aktualisieren')
-            ->addOption('resend-pdfs', null, InputOption::VALUE_NONE, 'PDFs aller schon gesendeten Belege noch einmal hochladen');
+            ->addOption('resend-pdfs', null, InputOption::VALUE_NONE, 'PDFs aller schon gesendeten Belege noch einmal hochladen')
+            ->addOption('refresh', null, InputOption::VALUE_NONE, 'Auch Buchungen mit Beleg neu auswerten (z. B. nach einem Update der Parser)');
     }
 
     protected function execute(InputInterface $input, OutputInterface $output): int
@@ -44,7 +45,7 @@ final class RunCommand extends Command
             $output->writeln(\sprintf('Index: %d neue Mails aufgenommen.', $r['added']));
         }
         $since = new \DateTimeImmutable('-'.$this->config->monthsBack.' months');
-        $bookings = $this->services->server()->bookings($since);
+        $bookings = $this->services->server()->bookings($since, (bool) $input->getOption('refresh'));
         $llm = $input->getOption('no-ai') ? null : $this->services->llm();
         $output->writeln(\sprintf('%d Buchungen ohne Beleg seit %s. Auswertung %s.', \count($bookings), $since->format('d.m.Y'),
             null !== $llm ? 'mit '.$llm->model() : 'nur mit festen Parsern'));

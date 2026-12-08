@@ -118,4 +118,21 @@ final class ParsingTest extends TestCase
         self::assertGreaterThanOrEqual(80, Matcher::score($paypal, $pp, ['paypal.de' => 'PayPal']));
         self::assertNotContains('gmbh', Matcher::tokens('Stadtwerke Würzburg GmbH'));
     }
+
+    public function testPaypalHtmlCart(): void
+    {
+        $row = static fn (string $n, string $p) => "<tr>\n  <td><span><span>$n</span></span></td>\n  <td><span>$p\u{00A0}€\u{00A0}EUR</span></td>\n  <td><span>1</span></td>\n  <td><span>$p\u{00A0}€\u{00A0}EUR</span></td>\n</tr>\n";
+        $html = '<html><head><style>p{}</style></head><body><table id="cartDetails"><tr><td><strong>Zahlung an</strong><br/><span>Stern &amp; Schatz GmbH</span><br /><span>info@example.org</span></td>'
+            ."\n<td><strong>Mitteilung an Zahlungsempfänger</strong></td></tr>\n<tr><td><strong>Transaktionscode</strong><br/><span>9BR5284514001084D</span></td></tr></table>\n"
+            .'<table id="cartDetails"><tr><th>Beschreibung</th><th>Einzelpreis</th><th>Menge</th><th>Betrag</th></tr>'."\n"
+            .$row('Binary Tree - T-Shirt (Fair Geekwear) / XL / Blau', '22,95').$row('.exe ausführen - T-Shirt / XL / Dunkelrot', '21,95')
+            ."<tr><td><span>Versand und Verpackung</span></td>\n<td><span>5,99\u{00A0}€\u{00A0}EUR</span></td></tr></table></body></html>";
+        $raw = "From: service@paypal.de\r\nSubject: Beleg für Ihre Zahlung an Stern & Schatz GmbH\r\nDate: Thu, 23 Apr 2026 09:30:00 +0200\r\nMessage-ID: <p@y>\r\nContent-Type: text/html; charset=utf-8\r\n\r\n$html";
+        $h = Hints::from(Message::parse($raw), []);
+        self::assertSame('Stern & Schatz GmbH', $h['merchant']);
+        self::assertSame('9BR5284514001084D', $h['invoice_no']);
+        self::assertCount(2, $h['items']);
+        self::assertSame('.exe ausführen - T-Shirt / XL / Dunkelrot', $h['items'][1]['name']);
+        self::assertSame(21.95, $h['items'][1]['price']);
+    }
 }

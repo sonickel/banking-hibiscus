@@ -56,7 +56,8 @@ final class Hints
             $h['source'] = 'parser:paypal';
             $h['payment_method'] = 'PayPal';
             $h['kind'] = 'payment';
-            if (preg_match('/(?:Zahlung an|bezahlt an|gesendet an|Sie haben eine Zahlung an|You sent a payment to|payment to)\s+(.{2,80}?)(?:\s+gesendet|\s+gesendet\.|\.|\n|$)/iu', $text, $x)) {
+            $h['items'] = self::lineItems($m->text);
+            if (preg_match('/(?:Zahlung an(?!\s+Empf)|bezahlt an|gesendet an|Sie haben eine Zahlung an|You sent a payment to|payment to)\s+(.{2,80}?)(?:\s+gesendet|\s+gesendet\.|\.|\n|$)/iu', $text, $x)) {
                 $h['merchant'] = trim($x[1], " \t:,");
             } elseif (preg_match('/Händler\s*\n?\s*(.{2,80})/u', $text, $x)) {
                 $h['merchant'] = trim($x[1]);
@@ -90,6 +91,14 @@ final class Hints
     {
         $items = [];
         foreach (preg_split('/\n/u', $text) ?: [] as $line) {
+            // Tabellenzeile "Name<TAB>Einzelpreis<TAB>Menge<TAB>Betrag" (PayPal-Warenkorb u. ä.)
+            $cells = array_values(array_filter(array_map(static fn (string $c) => trim($c, " \t\u{00A0}"), explode("\t", $line)), static fn (string $c) => '' !== $c));
+            if (\count($cells) >= 4 && preg_match('/\pL/u', $cells[0]) && preg_match('/^\d{1,3}$/', $cells[2]) && null !== ($sum = self::money($cells[3])) && null !== self::money($cells[1])) {
+                if (!preg_match('/gesamt|summe|versand|verpackung|rabatt|gutschein/iu', $cells[0])) {
+                    $items[] = ['name' => mb_substr($cells[0], 0, 150), 'qty' => (int) $cells[2], 'price' => $sum];
+                }
+                continue;
+            }
             if (!preg_match('/^\s*(?:(\d{1,3})\s*[x×]\s+)?(\pL.{2,150}?)\s+(?:EUR\s?|€\s?)?(\d{1,5}(?:\.\d{3})*,\d{2})\s*(?:€|EUR)?\s*$/u', $line, $x)) {
                 continue;
             }
@@ -103,6 +112,11 @@ final class Hints
         }
 
         return $items;
+    }
+
+    private static function money(string $cell): ?float
+    {
+        return preg_match('/^(?:EUR|€)?\s*(\d{1,5}(?:\.\d{3})*,\d{2})\s*(?:€\s*)?(?:EUR)?$/u', $cell, $x) ? (float) str_replace(['.', ','], ['', '.'], $x[1]) : null;
     }
 
     public static function kind(string $subject): string
