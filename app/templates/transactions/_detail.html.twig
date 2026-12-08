@@ -34,7 +34,7 @@
             <span class="form-label">Kategorie
                 {%- if meta and meta.source == 'rule' %} <span class="muted">· per Regel</span>{% elseif meta and meta.source == 'manual' %} <span class="muted">· von Hand</span>{% elseif meta and meta.source == 'receipt' %} <span class="muted">· aus Beleg</span>{% endif -%}
             </span>
-            <select name="category" class="input">
+            <select name="category" class="input" data-combo data-create-url="{{ path('app_category_create', {format: 'json'}) }}" data-create-token="{{ csrf_token('category') }}">
                 <option value="">– automatisch über Regeln –</option>
                 {{ cat.options(category_tree, current) }}
             </select>

@@ -8,7 +8,7 @@
 <form class="toolbar" method="get" data-autosubmit>
     <label class="pill pill-select">
         <span class="sr-only">Zeitraum</span>
-        <select name="zeitraum" onchange="this.form.submit()">
+        <select name="zeitraum">
             {% for key, label in periods %}<option value="{{ key }}" {{ period == key ? 'selected' }}>{{ label }}</option>{% endfor %}
         </select>
     </label>
@@ -40,11 +40,11 @@
             <tbody>
             {% for s in slices %}
                 <tr>
-                    <td><span class="swatch" style="background: {{ s.color }}"></span>
+                    <td><svg class="swatch" viewBox="0 0 1 1" aria-hidden="true"><rect width="1" height="1" rx=".25" fill="{{ s.color }}"/></svg>
                         {% if s.drill %}<a href="{{ path('app_analysis', {zeitraum: period, gruppe: s.id}) }}">{{ s.name }}</a>
                         {% else %}<a href="{{ path('app_transactions', {kategorie: s.id == 0 ? 'ohne' : s.id, zeitraum: period}) }}">{{ s.name }}</a>{% endif %}
                         <span class="muted small">{{ s.count }} Buchung{{ s.count == 1 ? '' : 'en' }}</span></td>
-                    <td class="col-amount"><span class="share-bar"><span style="width: {{ (s.share * 100)|round(1) }}%; background: {{ s.color }}"></span></span>{{ (s.share * 100)|number_format(1, ',') }}&nbsp;%</td>
+                    <td class="col-amount"><svg class="share-bar" viewBox="0 0 100 4" preserveAspectRatio="none" aria-hidden="true"><rect width="100" height="4" rx="2" class="share-bg"/><rect width="{{ (s.share * 100)|round(1) }}" height="4" rx="2" fill="{{ s.color }}"/></svg>{{ (s.share * 100)|number_format(1, ',') }}&nbsp;%</td>
                     <td class="col-amount">{{ m.amount(-s.amount) }}</td>
                 </tr>
             {% endfor %}

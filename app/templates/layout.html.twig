@@ -28,6 +28,7 @@
     <main class="main">
         <header class="page-head">
             <div>
+                {% if route != 'app_dashboard' %}<a class="back-link" href="{{ path('app_dashboard') }}" data-back>{{ ui.icon('back') }}<span>Zurück</span></a>{% endif %}
                 <h1>{% block heading %}{% endblock %}</h1>
                 {% block subheading %}{% endblock %}
             </div>
