@@ -76,6 +76,29 @@
     </th>
 {%- endmacro %}
 
+{% if flow %}
+<details class="card flow-card" open>
+    <summary class="card-head"><h2>Verlauf</h2>
+        <span class="legend"><span class="lg lg-in"></span>Zugänge <span class="lg lg-out"></span>Abgänge <span class="lg lg-line"></span>{{ flow.real_balance ? 'Kontostand' : 'Summe der Treffer (laufend)' }}</span>
+    </summary>
+    <figure class="fc-chart">
+        <svg viewBox="0 0 {{ flow.w }} {{ flow.h + 22 }}" role="img" aria-label="Zu- und Abgänge je Monat mit Stand">
+            <line class="fc-axis" x1="0" x2="{{ flow.w }}" y1="{{ flow.mid }}" y2="{{ flow.mid }}"/>
+            {% for b in flow.bars %}
+                <g><title>{{ b.title }}: Zugänge {{ b.income|number_format(2, ',', '.') }} €, Abgänge {{ b.expense|number_format(2, ',', '.') }} €{% if b.balance is not null %}, Stand {{ b.balance|number_format(2, ',', '.') }} €{% endif %}</title>
+                    <rect class="fc-hit" x="{{ b.x - 4 }}" y="0" width="{{ b.w + 8 }}" height="{{ flow.h }}"/>
+                    <rect class="fc-in" x="{{ b.x }}" y="{{ b.in_y }}" width="{{ b.w }}" height="{{ b.in_h }}" rx="2"/>
+                    <rect class="fc-out" x="{{ b.x }}" y="{{ b.out_y }}" width="{{ b.w }}" height="{{ b.out_h }}" rx="2"/>
+                </g>
+                {% if b.label %}<text class="chart-label" x="{{ b.cx }}" y="{{ flow.h + 16 }}">{{ b.label }}</text>{% endif %}
+            {% endfor %}
+            {% if flow.line %}<polyline class="fc-line" points="{{ flow.line }}"/>{% endif %}
+        </svg>
+    </figure>
+    {% if not flow.real_balance %}<p class="muted small">Den echten Kontostand zeigt die Linie, wenn oben ein einzelnes Konto gewählt ist.</p>{% endif %}
+</details>
+{% endif %}
+
 <div class="tx-layout" data-tx-layout>
 <section class="card table-card">
     {% if result.items is empty %}

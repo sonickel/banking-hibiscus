@@ -187,6 +187,13 @@ final class HibiscusReader
             'COALESCE(SUM(CASE WHEN u.betrag > 0 THEN u.betrag END), 0) AS income',
             'COALESCE(SUM(CASE WHEN u.betrag < 0 THEN u.betrag END), 0) AS expense',
         )->executeQuery()->fetchAssociative() ?: [];
+        // Verlauf je Monat (für das Diagramm über der Liste). Stand = Saldo der letzten Buchung im Monat, nur bei einem Konto sinnvoll.
+        $monthly = (clone $qb)->select(
+            "DATE_FORMAT(u.datum, '%Y-%m') AS ym",
+            'COALESCE(SUM(CASE WHEN u.betrag > 0 THEN u.betrag END), 0) AS income',
+            'COALESCE(SUM(CASE WHEN u.betrag < 0 THEN u.betrag END), 0) AS expense',
+            "SUBSTRING_INDEX(GROUP_CONCAT(u.saldo ORDER BY u.datum DESC, u.id DESC SEPARATOR '|'), '|', 1) AS saldo",
+        )->groupBy('ym')->orderBy('ym', 'ASC')->executeQuery()->fetchAllAssociative();
         $total = (int) ($sums['cnt'] ?? 0);
         $pages = max(1, (int) ceil($total / self::PAGE_SIZE));
         $page = min(max(1, $query->page), $pages);
@@ -211,6 +218,8 @@ final class HibiscusReader
         return [
             'items' => $items, 'total' => $total, 'page' => $page, 'pages' => $pages,
             'income' => (float) ($sums['income'] ?? 0), 'expense' => (float) ($sums['expense'] ?? 0),
+            'monthly' => array_map(static fn (array $r) => ['ym' => (string) $r['ym'], 'income' => (float) $r['income'], 'expense' => (float) $r['expense'],
+                'saldo' => null !== $r['saldo'] && '' !== $r['saldo'] ? (float) $r['saldo'] : null], $monthly),
         ];
     }
 

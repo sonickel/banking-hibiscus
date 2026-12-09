@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Controller;
 
+use App\Analysis\FlowChart;
 use App\Category\Categorizer;
 use App\Category\CategoryRepository;
 use App\Category\RuleMatcher;
@@ -79,6 +80,7 @@ final class TransactionController extends AbstractController
         return $this->render('transactions/index.html.twig', [
             'query' => $query,
             'result' => $result,
+            'flow' => FlowChart::build($result['monthly'], null !== $query->accountId),
             'meta' => $meta,
             'receipt_counts' => $this->receipts->countsForTransactions($ids),
             'categories' => $all,
