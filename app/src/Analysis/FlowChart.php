@@ -20,7 +20,7 @@ final class FlowChart
      *
      * @return array<string, mixed>|null
      */
-    public static function months(array $monthly, bool $realBalance): ?array
+    public static function months(array $monthly, bool $realBalance, ?\DateTimeImmutable $selFrom = null, ?\DateTimeImmutable $selTo = null): ?array
     {
         if (\count($monthly) < 2) {
             return null;
@@ -35,10 +35,12 @@ final class FlowChart
             $m = (int) $r['date']->format('n');
             $r['label'] = 0 === $i % $every ? self::MONTHS[$m - 1].(1 === $m || 0 === $i ? ' '.$r['date']->format('y') : '') : '';
             $r['title'] = self::MONTHS[$m - 1].' '.$r['date']->format('Y');
+            $r['from'] = $r['date'];
+            $r['to'] = $r['date']->modify('last day of this month');
         }
         unset($r);
 
-        return self::geometry($rows, $realBalance);
+        return self::geometry($rows, $realBalance, $selFrom, $selTo);
     }
 
     /**
@@ -48,7 +50,7 @@ final class FlowChart
      *
      * @return array<string, mixed>|null
      */
-    public static function days(array $daily, bool $realBalance, \DateTimeImmutable $today): ?array
+    public static function days(array $daily, bool $realBalance, \DateTimeImmutable $today, ?\DateTimeImmutable $selFrom = null, ?\DateTimeImmutable $selTo = null): ?array
     {
         if ([] === $daily) {
             return null;
@@ -58,10 +60,11 @@ final class FlowChart
         foreach ($rows as $i => &$r) {
             $r['label'] = 0 === $i % 5 || 29 === $i ? $r['date']->format('d.m.') : '';
             $r['title'] = $r['date']->format('d.m.Y');
+            $r['from'] = $r['to'] = $r['date'];
         }
         unset($r);
 
-        return self::geometry($rows, $realBalance);
+        return self::geometry($rows, $realBalance, $selFrom, $selTo);
     }
 
     /** @return list<array{date: \DateTimeImmutable, income: float, expense: float, balance: ?float}> Lücken aufgefüllt */
@@ -84,7 +87,7 @@ final class FlowChart
         return $rows;
     }
 
-    private static function geometry(array $rows, bool $realBalance): array
+    private static function geometry(array $rows, bool $realBalance, ?\DateTimeImmutable $selFrom, ?\DateTimeImmutable $selTo): array
     {
         [$w, $h, $pad] = [600, 180, 8];
         $mid = $h / 2;
@@ -106,6 +109,9 @@ final class FlowChart
                 'in_y' => round($mid - $inH, 1), 'in_h' => round($inH, 1), 'out_y' => $mid, 'out_h' => round($outH, 1),
                 'cx' => round($x + $slot / 2, 1), 'label' => $r['label'], 'title' => $r['title'],
                 'income' => $r['income'], 'expense' => $r['expense'], 'balance' => $r['balance'],
+                'from' => $r['from']->format('Y-m-d'), 'to' => $r['to']->format('Y-m-d'),
+                // markiert, wenn der gewählte Zeitraum genau diesen Balken trifft
+                'sel' => null !== $selFrom && null !== $selTo && $selFrom->format('Y-m-d') === $r['from']->format('Y-m-d') && $selTo->format('Y-m-d') === $r['to']->format('Y-m-d'),
             ];
             if (null !== $r['balance']) {
                 $line[] = round($x + $slot / 2, 1).','.round($pad + (1 - ($r['balance'] - $bMin) / ($bMax - $bMin)) * ($h - 2 * $pad), 1);

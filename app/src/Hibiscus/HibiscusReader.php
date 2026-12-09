@@ -22,7 +22,7 @@ final class HibiscusReader
     /** Hibiscus: Umsatz.FLAG_NOTBOOKED (vorgemerkt) */
     public const UMSATZ_FLAG_NOTBOOKED = 2;
 
-    public const PAGE_SIZE = 100;
+    public const PAGE_SIZE = 1000;
 
     /** Darlehen und Bausparverträge (FinTS-Kontoart 40–49, 70–79) zählen nicht als Einnahmen/Ausgaben. */
     private const NOT_LOAN = '(k.acctype IS NULL OR NOT (k.acctype BETWEEN 40 AND 49 OR k.acctype BETWEEN 70 AND 79))';
@@ -170,6 +170,20 @@ final class HibiscusReader
         if (null !== $query->accountId) {
             $qb->andWhere('u.konto_id = :konto')->setParameter('konto', $query->accountId, ParameterType::INTEGER);
         }
+        // Verlauf je Monat und Tag (Diagramm über der Liste), ohne den Zeitraum-Filter, damit man darin einen Zeitraum wählen kann. Stand = Saldo der letzten Buchung im Monat, nur bei einem Konto sinnvoll.
+        $monthly = (clone $qb)->select(
+            "DATE_FORMAT(u.datum, '%Y-%m') AS ym",
+            'COALESCE(SUM(CASE WHEN u.betrag > 0 THEN u.betrag END), 0) AS income',
+            'COALESCE(SUM(CASE WHEN u.betrag < 0 THEN u.betrag END), 0) AS expense',
+            "SUBSTRING_INDEX(GROUP_CONCAT(u.saldo ORDER BY u.datum DESC, u.id DESC SEPARATOR '|'), '|', 1) AS saldo",
+        )->groupBy('ym')->orderBy('ym', 'ASC')->executeQuery()->fetchAllAssociative();
+        $daily = (clone $qb)->select(
+            'u.datum AS d',
+            'COALESCE(SUM(CASE WHEN u.betrag > 0 THEN u.betrag END), 0) AS income',
+            'COALESCE(SUM(CASE WHEN u.betrag < 0 THEN u.betrag END), 0) AS expense',
+            "SUBSTRING_INDEX(GROUP_CONCAT(u.saldo ORDER BY u.id DESC SEPARATOR '|'), '|', 1) AS saldo",
+        )->andWhere('u.datum >= :d30')->setParameter('d30', (new \DateTimeImmutable('today -29 days'))->format('Y-m-d'))
+            ->groupBy('d')->orderBy('d', 'ASC')->executeQuery()->fetchAllAssociative();
         if (null !== $query->from) {
             $qb->andWhere('u.datum >= :from')->setParameter('from', $query->from->format('Y-m-d'));
         }
@@ -187,20 +201,6 @@ final class HibiscusReader
             'COALESCE(SUM(CASE WHEN u.betrag > 0 THEN u.betrag END), 0) AS income',
             'COALESCE(SUM(CASE WHEN u.betrag < 0 THEN u.betrag END), 0) AS expense',
         )->executeQuery()->fetchAssociative() ?: [];
-        // Verlauf je Monat (für das Diagramm über der Liste). Stand = Saldo der letzten Buchung im Monat, nur bei einem Konto sinnvoll.
-        $monthly = (clone $qb)->select(
-            "DATE_FORMAT(u.datum, '%Y-%m') AS ym",
-            'COALESCE(SUM(CASE WHEN u.betrag > 0 THEN u.betrag END), 0) AS income',
-            'COALESCE(SUM(CASE WHEN u.betrag < 0 THEN u.betrag END), 0) AS expense',
-            "SUBSTRING_INDEX(GROUP_CONCAT(u.saldo ORDER BY u.datum DESC, u.id DESC SEPARATOR '|'), '|', 1) AS saldo",
-        )->groupBy('ym')->orderBy('ym', 'ASC')->executeQuery()->fetchAllAssociative();
-        $daily = (clone $qb)->select(
-            'u.datum AS d',
-            'COALESCE(SUM(CASE WHEN u.betrag > 0 THEN u.betrag END), 0) AS income',
-            'COALESCE(SUM(CASE WHEN u.betrag < 0 THEN u.betrag END), 0) AS expense',
-            "SUBSTRING_INDEX(GROUP_CONCAT(u.saldo ORDER BY u.id DESC SEPARATOR '|'), '|', 1) AS saldo",
-        )->andWhere('u.datum >= :d30')->setParameter('d30', (new \DateTimeImmutable('today -29 days'))->format('Y-m-d'))
-            ->groupBy('d')->orderBy('d', 'ASC')->executeQuery()->fetchAllAssociative();
         $total = (int) ($sums['cnt'] ?? 0);
         $pages = max(1, (int) ceil($total / self::PAGE_SIZE));
         $page = min(max(1, $query->page), $pages);

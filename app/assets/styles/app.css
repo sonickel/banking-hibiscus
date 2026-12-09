@@ -656,6 +656,7 @@ g:hover > .fc-hit { fill: var(--hover, #f1f5f9); }
 /* Filterleiste in einer Zeile (breite Bildschirme) */
 @media (min-width: 1200px) {
     .toolbar { flex-wrap: nowrap; }
+    .toolbar:has(.custom-range:not([hidden])) { flex-wrap: wrap; }
     .toolbar .pill-select select { max-width: 10.5rem; }
     .toolbar .pill-search { flex: 1 1 14rem; min-width: 12rem; margin-left: 0; }
 }
@@ -663,3 +664,6 @@ g:hover > .fc-hit { fill: var(--hover, #f1f5f9); }
 .page-actions .back-link { margin: 0; }
 .page-actions { align-self: flex-start; display: flex; gap: .6rem; align-items: center; }
 .page-head { margin-bottom: 1rem; }
+.fc-bar { cursor: pointer; }
+.fc-bar:hover .fc-hit { fill: var(--hover, #f1f5f9); }
+.fc-bar.is-sel .fc-hit { fill: var(--accent-soft, #ccfbf1); }

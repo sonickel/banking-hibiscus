@@ -80,8 +80,8 @@ final class TransactionController extends AbstractController
         return $this->render('transactions/index.html.twig', [
             'query' => $query,
             'result' => $result,
-            'flow' => FlowChart::months($result['monthly'], null !== $query->accountId),
-            'flow30' => FlowChart::days($result['daily'], null !== $query->accountId, new \DateTimeImmutable('today')),
+            'flow' => FlowChart::months($result['monthly'], null !== $query->accountId, $query->from, $query->to),
+            'flow30' => FlowChart::days($result['daily'], null !== $query->accountId, new \DateTimeImmutable('today'), $query->from, $query->to),
             'meta' => $meta,
             'receipt_counts' => $this->receipts->countsForTransactions($ids),
             'categories' => $all,
