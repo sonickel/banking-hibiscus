@@ -194,6 +194,13 @@ final class HibiscusReader
             'COALESCE(SUM(CASE WHEN u.betrag < 0 THEN u.betrag END), 0) AS expense',
             "SUBSTRING_INDEX(GROUP_CONCAT(u.saldo ORDER BY u.datum DESC, u.id DESC SEPARATOR '|'), '|', 1) AS saldo",
         )->groupBy('ym')->orderBy('ym', 'ASC')->executeQuery()->fetchAllAssociative();
+        $daily = (clone $qb)->select(
+            'u.datum AS d',
+            'COALESCE(SUM(CASE WHEN u.betrag > 0 THEN u.betrag END), 0) AS income',
+            'COALESCE(SUM(CASE WHEN u.betrag < 0 THEN u.betrag END), 0) AS expense',
+            "SUBSTRING_INDEX(GROUP_CONCAT(u.saldo ORDER BY u.id DESC SEPARATOR '|'), '|', 1) AS saldo",
+        )->andWhere('u.datum >= :d30')->setParameter('d30', (new \DateTimeImmutable('today -29 days'))->format('Y-m-d'))
+            ->groupBy('d')->orderBy('d', 'ASC')->executeQuery()->fetchAllAssociative();
         $total = (int) ($sums['cnt'] ?? 0);
         $pages = max(1, (int) ceil($total / self::PAGE_SIZE));
         $page = min(max(1, $query->page), $pages);
@@ -220,6 +227,8 @@ final class HibiscusReader
             'income' => (float) ($sums['income'] ?? 0), 'expense' => (float) ($sums['expense'] ?? 0),
             'monthly' => array_map(static fn (array $r) => ['ym' => (string) $r['ym'], 'income' => (float) $r['income'], 'expense' => (float) $r['expense'],
                 'saldo' => null !== $r['saldo'] && '' !== $r['saldo'] ? (float) $r['saldo'] : null], $monthly),
+            'daily' => array_map(static fn (array $r) => ['d' => (string) $r['d'], 'income' => (float) $r['income'], 'expense' => (float) $r['expense'],
+                'saldo' => null !== $r['saldo'] && '' !== $r['saldo'] ? (float) $r['saldo'] : null], $daily),
         ];
     }
 

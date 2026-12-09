@@ -504,3 +504,15 @@ document.addEventListener('DOMContentLoaded', () => {
         back.addEventListener('click', (e) => { e.preventDefault(); history.back(); });
     }
 });
+
+// Auf-/Zugeklappt merken (z. B. Verlauf in den Umsätzen)
+document.addEventListener('DOMContentLoaded', () => {
+    document.querySelectorAll('details[data-remember]').forEach((d) => {
+        const key = 'open:' + d.dataset.remember;
+        try {
+            const saved = localStorage.getItem(key);
+            if (saved !== null) { d.open = saved === '1'; }
+            d.addEventListener('toggle', () => localStorage.setItem(key, d.open ? '1' : '0'));
+        } catch (e) { /* ohne Speicher einfach offen */ }
+    });
+});
