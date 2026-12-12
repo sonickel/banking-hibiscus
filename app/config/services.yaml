@@ -1,5 +1,7 @@
 # yaml-language-server: $schema=../vendor/symfony/dependency-injection/Loader/schema/services.schema.json
 parameters:
+    # Abmeldung nach so vielen Sekunden ohne Anfrage
+    app.session_idle_seconds: 3600
 
 services:
     _defaults:

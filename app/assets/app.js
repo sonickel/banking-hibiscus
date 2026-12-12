@@ -516,3 +516,16 @@ document.addEventListener('DOMContentLoaded', () => {
         } catch (e) { /* ohne Speicher einfach offen */ }
     });
 });
+
+// Offener Tab ohne Aktivität: nach 60 Minuten neu laden, der Server meldet dann ab und zeigt die Anmeldung.
+(() => {
+    if (!document.documentElement.hasAttribute('data-idle-logout')) {
+        return;
+    }
+    const limit = 60 * 60 * 1000 + 5000;
+    let timer;
+    const reset = () => { clearTimeout(timer); timer = setTimeout(() => window.location.reload(), limit); };
+    const origFetch = window.fetch.bind(window);
+    window.fetch = (...args) => { reset(); return origFetch(...args); };
+    reset();
+})();

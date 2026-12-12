@@ -9,6 +9,9 @@
     <h1>Anmelden</h1>
     <p class="muted">Deine Konten, nur lesend.</p>
 
+    {% for message in app.flashes('info') %}
+        <div class="flash flash-info" role="status">{{ message }}</div>
+    {% endfor %}
     {% if error %}
         <div class="flash flash-error" role="alert">
             {% if error.messageKey starts with 'Too many' %}
