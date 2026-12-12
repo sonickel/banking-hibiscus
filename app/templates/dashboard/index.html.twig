@@ -32,6 +32,31 @@
     </section>
 {% endif %}
 
+{% if changes and (changes.accounts is not empty or changes.new is not empty) %}
+<section class="card changes-card">
+    <header class="card-head"><h2>Seit dem Abruf am {{ changes.at|date('d.m.Y, H:i') }} Uhr</h2>
+        <span class="muted">{{ changes.new|length }} neue Buchung{{ changes.new|length == 1 ? '' : 'en' }}{% if changes.new is not empty %} · {{ m.amount(changes.income, 'EUR', true) }} · {{ m.amount(changes.expense) }}{% endif %}</span>
+    </header>
+    {% if changes.accounts is not empty %}
+        <ul class="change-list">
+            {% for c in changes.accounts %}
+                <li><span>{{ c.account.bezeichnung ?: c.account.name }}</span><span class="muted small">{{ m.amount(c.before, c.account.waehrung) }} → {{ m.amount(c.after, c.account.waehrung) }}</span>{{ m.amount(c.delta, c.account.waehrung, true) }}</li>
+            {% endfor %}
+        </ul>
+    {% endif %}
+    {% if changes.new is not empty %}
+        <details class="change-new">
+            <summary>Neue Buchungen anzeigen</summary>
+            <ul class="change-list">
+                {% for t in changes.new|slice(0, 30) %}
+                    <li><a href="{{ path('app_transaction_detail', {id: t.id}) }}">{{ t.datum|date('d.m.') }} · {{ t.empfaenger_name ?: t.art }}</a><span class="muted small">{{ t.konto_bezeichnung ?: t.konto_name }}</span>{{ m.amount(t.betrag, t.waehrung, true) }}</li>
+                {% endfor %}
+            </ul>
+        </details>
+    {% endif %}
+</section>
+{% endif %}
+
 <section class="kpis">
     <div class="kpi kpi-hero">
         <span class="kpi-label">Gesamtsaldo</span>

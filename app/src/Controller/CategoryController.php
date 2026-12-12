@@ -42,19 +42,30 @@ final class CategoryController extends AbstractController
     #[Route('/kategorien/neu', name: 'app_category_create', methods: ['POST'])]
     public function create(Request $request, CategoryRepository $categories): Response
     {
-        if (!$this->isCsrfTokenValid('category', (string) $request->request->get('_csrf_token'))) {
-            $this->addFlash('error', 'Sitzung abgelaufen, bitte noch einmal.');
+        // Aus dem Kategorie-Feld per fetch: Antwort als JSON statt Weiterleitung
+        $json = 'json' === $request->query->get('format');
+        $fail = function (string $msg, int $code) use ($json): Response {
+            if ($json) {
+                return $this->json(['error' => $msg], $code);
+            }
+            $this->addFlash('error', $msg);
 
             return $this->redirectToRoute('app_categories');
+        };
+        if (!$this->isCsrfTokenValid('category', (string) $request->request->get('_csrf_token'))) {
+            return $fail('Sitzung abgelaufen, bitte noch einmal.', 403);
         }
         $name = trim((string) $request->request->get('name'));
         $parent = (string) $request->request->get('parent', '');
         if ('' === $name || mb_strlen($name) > 80) {
-            $this->addFlash('error', 'Bitte einen Namen mit höchstens 80 Zeichen eingeben.');
-
-            return $this->redirectToRoute('app_categories');
+            return $fail('Bitte einen Namen mit höchstens 80 Zeichen eingeben.', 422);
         }
-        $categories->createCategory($name, ctype_digit($parent) ? (int) $parent : null);
+        $all = $categories->all();
+        $parentId = ctype_digit($parent) && isset($all[(int) $parent]) && null === $all[(int) $parent]['parent_id'] ? (int) $parent : null;
+        $id = $categories->createCategory($name, $parentId);
+        if ($json) {
+            return $this->json(['id' => $id, 'name' => $name, 'parent' => $parentId]);
+        }
         $this->addFlash('success', \sprintf('Kategorie „%s“ angelegt.', $name));
 
         return $this->redirectToRoute('app_categories');
@@ -72,15 +83,17 @@ final class CategoryController extends AbstractController
         $pattern = trim((string) $request->request->get('pattern'));
         $category = (string) $request->request->get('category');
         $direction = (int) $request->request->get('direction', 0);
-        if (!isset(self::FIELDS[$field]) || '' === $pattern || mb_strlen($pattern) > 200 || !ctype_digit($category) || !$categories->exists((int) $category)) {
-            $this->addFlash('error', 'Bitte Kategorie und Suchbegriff angeben.');
+        $amount = TransactionController::parseAmount((string) $request->request->get('amount'));
+        $purpose = mb_substr(trim((string) $request->request->get('purpose')), 0, 200);
+        if (!isset(self::FIELDS[$field]) || ('' === $pattern && null === $amount && '' === $purpose) || mb_strlen($pattern) > 200 || !ctype_digit($category) || !$categories->exists((int) $category)) {
+            $this->addFlash('error', 'Bitte eine Kategorie und mindestens eine Bedingung angeben (Suchbegriff, Betrag oder Zweck).');
 
             return $this->redirectToRoute('app_categories');
         }
         if ('iban' === $field) {
             $pattern = RuleMatcher::normalizeIban($pattern);
         }
-        $categories->addRule((int) $category, $field, $pattern, max(-1, min(1, $direction)));
+        $categories->addRule((int) $category, $field, $pattern, max(-1, min(1, $direction)), $amount, $purpose);
         $changed = $categorizer->run(true);
         $this->addFlash('success', \sprintf('Regel gespeichert, %d Umsätze neu zugeordnet.', $changed));
 

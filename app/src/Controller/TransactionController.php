@@ -4,12 +4,15 @@ declare(strict_types=1);
 
 namespace App\Controller;
 
+use App\Analysis\FlowChart;
 use App\Category\Categorizer;
 use App\Category\CategoryRepository;
 use App\Category\RuleMatcher;
 use App\Hibiscus\HibiscusReader;
 use App\Hibiscus\Period;
 use App\Hibiscus\TransactionQuery;
+use App\Receipt\ReceiptIngest;
+use App\Receipt\ReceiptRepository;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
@@ -17,6 +20,10 @@ use Symfony\Component\Routing\Attribute\Route;
 
 final class TransactionController extends AbstractController
 {
+    public function __construct(private readonly ReceiptRepository $receipts)
+    {
+    }
+
     #[Route('/umsaetze', name: 'app_transactions', methods: ['GET'])]
     public function index(Request $request, HibiscusReader $hibiscus, CategoryRepository $categories, Categorizer $categorizer): Response
     {
@@ -44,8 +51,15 @@ final class TransactionController extends AbstractController
             [$from, $to] = Period::range($period, new \DateTimeImmutable('today'));
         }
 
+        $search = self::str($request->query->get('q'), 100);
+        // Suchwörter auch in verknüpften Belegen (Artikel, Händler, Bestellnummer) suchen
+        $wordIds = [];
+        foreach (TransactionQuery::words($search) as $i => $word) {
+            $wordIds[$i] = $this->receipts->transactionIdsMatching($word);
+        }
+
         $query = new TransactionQuery(
-            search: self::str($request->query->get('q'), 100),
+            search: $search,
             accountId: ($id = (int) $request->query->get('konto')) > 0 ? $id : null,
             from: $from,
             to: $to,
@@ -57,14 +71,19 @@ final class TransactionController extends AbstractController
             category: $category,
             onlyIds: $only,
             excludeIds: $exclude,
+            wordIds: $wordIds,
         );
         $result = $hibiscus->searchTransactions($query);
-        $meta = $categories->metaFor(array_map(static fn (array $t) => (int) $t['id'], $result['items']));
+        $ids = array_map(static fn (array $t) => (int) $t['id'], $result['items']);
+        $meta = $categories->metaFor($ids);
 
         return $this->render('transactions/index.html.twig', [
             'query' => $query,
             'result' => $result,
+            'flow' => FlowChart::months($result['monthly'], null !== $query->accountId, $query->from, $query->to),
+            'flow30' => FlowChart::days($result['daily'], null !== $query->accountId, new \DateTimeImmutable('today'), $query->from, $query->to),
             'meta' => $meta,
+            'receipt_counts' => $this->receipts->countsForTransactions($ids),
             'categories' => $all,
             'category_tree' => $categories->tree(),
             'accounts' => $hibiscus->accounts(),
@@ -135,10 +154,16 @@ final class TransactionController extends AbstractController
 
         $message = 'Gespeichert.';
         if ($request->request->getBoolean('remember') && null !== $categoryId) {
+            // Bedingungen frei kombinierbar: Empfänger/IBAN, genauer Betrag, Verwendungszweck enthält
             $iban = RuleMatcher::normalizeIban((string) ($t['empfaenger_konto'] ?? ''));
             $name = trim((string) ($t['empfaenger_name'] ?? ''));
-            if ('' !== $iban || '' !== $name) {
-                $categories->addRule($categoryId, '' !== $iban ? 'iban' : 'name', '' !== $iban ? $iban : mb_substr($name, 0, 200), $sign);
+            $party = $request->request->getBoolean('rule_party') && ('' !== $iban || '' !== $name);
+            $ruleAmount = $request->request->getBoolean('rule_amount') ? $total : null;
+            $rulePurpose = (string) self::str($request->request->get('rule_purpose'), 200);
+            if ($party || null !== $ruleAmount || '' !== $rulePurpose) {
+                $field = $party ? ('' !== $iban ? 'iban' : 'name') : 'any';
+                $pattern = $party ? ('' !== $iban ? $iban : mb_substr($name, 0, 200)) : '';
+                $categories->addRule($categoryId, $field, $pattern, $sign, $ruleAmount, $rulePurpose);
                 $changed = $categorizer->run(true);
                 $message = \sprintf('Gespeichert. Regel gemerkt%s.', $changed > 0 ? \sprintf(', %d weitere Umsätze zugeordnet', $changed) : '');
             }
@@ -163,6 +188,8 @@ final class TransactionController extends AbstractController
             't' => $t,
             'meta' => $categories->metaFor([$id])[$id] ?? null,
             'splits' => $categories->splits($id),
+            'receipts' => $this->receipts->forTransaction($id),
+            'kinds' => ReceiptIngest::KINDS,
             'categories' => $all,
             'category_tree' => $categories->tree(),
             'message' => $message,
@@ -175,6 +202,12 @@ final class TransactionController extends AbstractController
     }
 
     /** "1.234,56", "1234.56", "12" → 1234.56; ungültig → null */
+    /** Betrag wie "12,90" oder "1.234,56" (ohne Vorzeichen) */
+    public static function parseAmount(mixed $value): ?float
+    {
+        return self::money($value);
+    }
+
     private static function money(mixed $value): ?float
     {
         if (!\is_string($value) || !preg_match('/^\s*(\d{1,3}(?:\.\d{3})+|\d+)(?:[,.](\d{1,2}))?\s*€?\s*$/u', $value, $m)) {

@@ -1,0 +1,27 @@
+#!/usr/bin/env php
+<?php
+
+declare(strict_types=1);
+
+use MailAgent\Command\CheckCommand;
+use MailAgent\Command\IndexCommand;
+use MailAgent\Command\RunCommand;
+use MailAgent\Config;
+use MailAgent\Services;
+use Symfony\Component\Console\Application;
+
+require dirname(__DIR__).'/vendor/autoload.php';
+
+$config = Config::load(dirname(__DIR__));
+if (!is_dir($config->stateDir)) {
+    mkdir($config->stateDir, 0o700, true);
+}
+$services = new Services($config);
+
+$app = new Application('Banking Mail-Dienst', '1.0');
+$app->addCommands([
+    new CheckCommand($config, $services),
+    new IndexCommand($config, $services),
+    new RunCommand($config, $services),
+]);
+$app->run();

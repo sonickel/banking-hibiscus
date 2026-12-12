@@ -22,7 +22,7 @@ final class HibiscusReader
     /** Hibiscus: Umsatz.FLAG_NOTBOOKED (vorgemerkt) */
     public const UMSATZ_FLAG_NOTBOOKED = 2;
 
-    public const PAGE_SIZE = 100;
+    public const PAGE_SIZE = 1000;
 
     /** Darlehen und Bausparverträge (FinTS-Kontoart 40–49, 70–79) zählen nicht als Einnahmen/Ausgaben. */
     private const NOT_LOAN = '(k.acctype IS NULL OR NOT (k.acctype BETWEEN 40 AND 49 OR k.acctype BETWEEN 70 AND 79))';
@@ -116,16 +116,18 @@ final class HibiscusReader
 
         if (null !== $query->search && '' !== $query->search) {
             // Jedes Wort muss irgendwo vorkommen (Verwendungszweck, Name, IBAN, Kommentar, Art)
-            foreach (preg_split('/\s+/u', mb_substr($query->search, 0, 100), -1, PREG_SPLIT_NO_EMPTY) ?: [] as $i => $word) {
-                if ($i >= 6) {
-                    break;
-                }
+            foreach (TransactionQuery::words($query->search) as $i => $word) {
                 $param = 'w'.$i;
+                $receiptIds = $query->wordIds[$i] ?? [];
                 $text = sprintf(
                     '(u.zweck LIKE :%1$s OR u.zweck2 LIKE :%1$s OR u.zweck3 LIKE :%1$s OR u.empfaenger_name LIKE :%1$s
-                      OR u.empfaenger_konto LIKE :%1$s OR u.kommentar LIKE :%1$s OR u.art LIKE :%1$s)',
+                      OR u.empfaenger_konto LIKE :%1$s OR u.kommentar LIKE :%1$s OR u.art LIKE :%1$s%2$s)',
                     $param,
+                    [] === $receiptIds ? '' : ' OR u.id IN (:'.$param.'ids)',
                 );
+                if ([] !== $receiptIds) {
+                    $qb->setParameter($param.'ids', $receiptIds, ArrayParameterType::INTEGER);
+                }
                 // Beträge: "44,90", "-44,90", ">100", "100-200" (siehe AmountTerm)
                 $amount = AmountTerm::parse($word);
                 if (null === $amount) {
@@ -168,6 +170,20 @@ final class HibiscusReader
         if (null !== $query->accountId) {
             $qb->andWhere('u.konto_id = :konto')->setParameter('konto', $query->accountId, ParameterType::INTEGER);
         }
+        // Verlauf je Monat und Tag (Diagramm über der Liste), ohne den Zeitraum-Filter, damit man darin einen Zeitraum wählen kann. Stand = Saldo der letzten Buchung im Monat, nur bei einem Konto sinnvoll.
+        $monthly = (clone $qb)->select(
+            "DATE_FORMAT(u.datum, '%Y-%m') AS ym",
+            'COALESCE(SUM(CASE WHEN u.betrag > 0 THEN u.betrag END), 0) AS income',
+            'COALESCE(SUM(CASE WHEN u.betrag < 0 THEN u.betrag END), 0) AS expense',
+            "SUBSTRING_INDEX(GROUP_CONCAT(u.saldo ORDER BY u.datum DESC, u.id DESC SEPARATOR '|'), '|', 1) AS saldo",
+        )->groupBy('ym')->orderBy('ym', 'ASC')->executeQuery()->fetchAllAssociative();
+        $daily = (clone $qb)->select(
+            'u.datum AS d',
+            'COALESCE(SUM(CASE WHEN u.betrag > 0 THEN u.betrag END), 0) AS income',
+            'COALESCE(SUM(CASE WHEN u.betrag < 0 THEN u.betrag END), 0) AS expense',
+            "SUBSTRING_INDEX(GROUP_CONCAT(u.saldo ORDER BY u.id DESC SEPARATOR '|'), '|', 1) AS saldo",
+        )->andWhere('u.datum >= :d30')->setParameter('d30', (new \DateTimeImmutable('today -29 days'))->format('Y-m-d'))
+            ->groupBy('d')->orderBy('d', 'ASC')->executeQuery()->fetchAllAssociative();
         if (null !== $query->from) {
             $qb->andWhere('u.datum >= :from')->setParameter('from', $query->from->format('Y-m-d'));
         }
@@ -209,6 +225,10 @@ final class HibiscusReader
         return [
             'items' => $items, 'total' => $total, 'page' => $page, 'pages' => $pages,
             'income' => (float) ($sums['income'] ?? 0), 'expense' => (float) ($sums['expense'] ?? 0),
+            'monthly' => array_map(static fn (array $r) => ['ym' => (string) $r['ym'], 'income' => (float) $r['income'], 'expense' => (float) $r['expense'],
+                'saldo' => null !== $r['saldo'] && '' !== $r['saldo'] ? (float) $r['saldo'] : null], $monthly),
+            'daily' => array_map(static fn (array $r) => ['d' => (string) $r['d'], 'income' => (float) $r['income'], 'expense' => (float) $r['expense'],
+                'saldo' => null !== $r['saldo'] && '' !== $r['saldo'] ? (float) $r['saldo'] : null], $daily),
         ];
     }
 
@@ -310,6 +330,25 @@ final class HibiscusReader
             'id' => (int) $r['id'], 'konto_id' => (int) $r['konto_id'], 'datum' => (string) $r['datum'], 'betrag' => (float) $r['betrag'],
             'empfaenger_name' => $r['empfaenger_name'], 'empfaenger_konto' => $r['empfaenger_konto'], 'zweck_full' => self::joinPurpose($r),
         ], $rows);
+    }
+
+    public function maxTransactionId(): int
+    {
+        return (int) $this->connection->fetchOne('SELECT COALESCE(MAX(id), 0) FROM umsatz');
+    }
+
+    /** @return list<array<string, mixed>> Umsätze, die nach einer ID dazugekommen sind (neueste zuerst, höchstens 200) */
+    public function transactionsAfterId(int $id): array
+    {
+        $rows = $this->connection->fetchAllAssociative(
+            'SELECT u.id, u.konto_id, u.datum, u.betrag, u.empfaenger_name, u.zweck, u.zweck2, u.zweck3, u.art, k.bezeichnung AS konto_bezeichnung, k.name AS konto_name, k.waehrung
+               FROM umsatz u JOIN konto k ON k.id = u.konto_id
+              WHERE u.id > ? AND (k.flags IS NULL OR (k.flags & ?) = 0)
+           ORDER BY u.datum DESC, u.id DESC LIMIT 200',
+            [$id, self::KONTO_FLAG_DISABLED],
+        );
+
+        return array_map(fn (array $r) => $this->rename($r + ['zweck_full' => self::joinPurpose($r)], 'konto_id', 'konto_bezeichnung'), $rows);
     }
 
     /** @return list<array<string, mixed>> */

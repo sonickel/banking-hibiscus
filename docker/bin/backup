@@ -17,7 +17,7 @@ run_backup() {
   trap 'rm -rf "$tmp"' RETURN
   mariadb-dump --socket=/run/mysqld/mysqld.sock --single-transaction --routines \
     --databases hibiscus app >"$tmp/db.sql" || { echo "[backup] Dump fehlgeschlagen"; return 1; }
-  tar -C "${DATA_DIR:-/data}" -cf - jameica -C "$tmp" db.sql \
+  ( cd "${DATA_DIR:-/data}" && tar -cf - jameica $( [ -d receipts ] && echo receipts ) -C "$tmp" db.sql ) \
     | gpg --batch --yes --quiet --pinentry-mode loopback --passphrase-file "$PASS" \
           --symmetric --cipher-algo AES256 -o "$out.part" \
     || { echo "[backup] Verschlüsselung fehlgeschlagen"; rm -f "$out.part"; return 1; }

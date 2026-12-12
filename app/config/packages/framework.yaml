@@ -11,8 +11,8 @@ framework:
         cookie_secure: auto
         cookie_httponly: true
         cookie_samesite: strict
-        # Sitzung endet nach 30 Minuten ohne Aktivität
-        gc_maxlifetime: 1800
+        # Abmeldung nach 60 Minuten ohne Aktivität (geprüft in SessionIdleTimeoutSubscriber)
+        gc_maxlifetime: 3600
         cookie_lifetime: 0
 
 when@test:

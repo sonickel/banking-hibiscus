@@ -161,6 +161,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const render = (html) => {
         body.innerHTML = html; // vom Server mit Twig-Escaping erzeugt, gleiche Herkunft
         wireDetail(body);
+        window.initCombos?.(body);
     };
     // Kategorie-Formular im Detailbereich: per fetch speichern, Zeile in der Tabelle aktualisieren
     const wireDetail = (root) => {
@@ -313,3 +314,218 @@ document.addEventListener('DOMContentLoaded', () => {
     });
     update();
 });
+
+// Kategorie-Feld zum Tippen: filtert die Liste, legt bei Bedarf eine neue Kategorie an.
+// Die eigentliche <select> bleibt im Formular und trägt den Wert.
+const norm = (s) => s.toLocaleLowerCase('de').normalize('NFD').replace(/[̀-ͯ]/g, '');
+const initCombos = (root) => {
+    root.querySelectorAll('select[data-combo]:not([data-combo-ready])').forEach((sel) => {
+        sel.dataset.comboReady = '1';
+        sel.classList.add('sr-only');
+        sel.tabIndex = -1;
+        const box = document.createElement('div');
+        box.className = 'combo';
+        const input = document.createElement('input');
+        input.type = 'text';
+        input.className = 'input';
+        input.autocomplete = 'off';
+        input.setAttribute('role', 'combobox');
+        input.setAttribute('aria-expanded', 'false');
+        input.setAttribute('aria-label', 'Kategorie suchen oder neu anlegen');
+        input.placeholder = 'Tippen zum Suchen …';
+        const list = document.createElement('ul');
+        list.className = 'combo-list';
+        list.setAttribute('role', 'listbox');
+        list.hidden = true;
+        const create = document.createElement('div');
+        create.className = 'combo-create';
+        create.hidden = true;
+        box.append(input, list, create);
+        sel.after(box);
+
+        const label = () => (sel.selectedOptions[0]?.value ? sel.selectedOptions[0].textContent.replace(' (allgemein)', '').trim() : '');
+        input.value = label();
+        let items = [];
+        let cursor = -1;
+
+        const choose = (opt) => {
+            const changed = sel.value !== opt.value;
+            sel.value = opt.value;
+            sel.dispatchEvent(new Event('change', { bubbles: true }));
+            input.value = label();
+            close();
+            // Schnell ändern: Kategorie sofort speichern
+            if (sel.hasAttribute('data-autosave') && sel.form && (changed || opt.dataset.fresh)) {
+                sel.form.requestSubmit();
+            }
+        };
+        const close = () => {
+            list.hidden = true;
+            input.setAttribute('aria-expanded', 'false');
+            cursor = -1;
+        };
+        const mark = () => items.forEach((li, i) => li.classList.toggle('is-active', i === cursor));
+        const groups = () => Array.from(sel.querySelectorAll('optgroup')).map((g) => ({ label: g.label, id: g.querySelector('option')?.value }));
+
+        const render = () => {
+            const q = norm(input.value.trim());
+            list.replaceChildren();
+            items = [];
+            const add = (text, cls, onPick) => {
+                const li = document.createElement('li');
+                li.textContent = text;
+                li.className = cls;
+                if (onPick) {
+                    li.setAttribute('role', 'option');
+                    li.addEventListener('mousedown', (e) => { e.preventDefault(); onPick(); });
+                    items.push(li);
+                }
+                list.append(li);
+            };
+            const auto = sel.querySelector('option[value=""]');
+            if (!q && auto) {
+                add(auto.textContent, 'combo-opt combo-auto', () => choose(auto));
+            }
+            let exact = false;
+            sel.querySelectorAll('optgroup').forEach((g) => {
+                const groupHit = q && norm(g.label).includes(q);
+                const opts = Array.from(g.querySelectorAll('option')).filter((o) => !q || groupHit || norm(o.textContent).includes(q));
+                if (opts.length === 0) {
+                    return;
+                }
+                add(g.label, 'combo-group');
+                opts.forEach((o) => {
+                    exact ||= norm(o.textContent.replace(' (allgemein)', '').trim()) === q;
+                    add(o.textContent, 'combo-opt' + (o.value === sel.value ? ' is-selected' : ''), () => choose(o));
+                });
+            });
+            if (q && !exact && sel.dataset.createUrl) {
+                add('+ „' + input.value.trim() + '“ als neue Kategorie anlegen …', 'combo-opt combo-new', () => openCreate(input.value.trim()));
+            }
+            cursor = items.length > 0 && q ? 0 : -1;
+            mark();
+            list.hidden = false;
+            input.setAttribute('aria-expanded', 'true');
+        };
+
+        const openCreate = (name) => {
+            close();
+            create.replaceChildren();
+            const text = document.createElement('span');
+            text.textContent = 'Neue Kategorie „' + name + '“ unter:';
+            const parent = document.createElement('select');
+            parent.className = 'input';
+            parent.setAttribute('aria-label', 'Obergruppe');
+            const none = new Option('– eigene Obergruppe –', '');
+            parent.append(none);
+            groups().forEach((g) => parent.append(new Option(g.label, g.id)));
+            const ok = document.createElement('button');
+            ok.type = 'button';
+            ok.className = 'btn btn-primary btn-small';
+            ok.textContent = 'Anlegen';
+            const cancel = document.createElement('button');
+            cancel.type = 'button';
+            cancel.className = 'btn btn-small';
+            cancel.textContent = 'Abbrechen';
+            const msg = document.createElement('span');
+            msg.className = 'form-msg is-error';
+            cancel.addEventListener('click', () => { create.hidden = true; input.value = label(); });
+            ok.addEventListener('click', async () => {
+                ok.disabled = true;
+                const body = new FormData();
+                body.append('_csrf_token', sel.dataset.createToken);
+                body.append('name', name);
+                body.append('parent', parent.value);
+                try {
+                    const res = await fetch(sel.dataset.createUrl, { method: 'POST', body, headers: { Accept: 'application/json' }, credentials: 'same-origin' });
+                    const data = await res.json();
+                    if (!res.ok) {
+                        throw new Error(data.error || 'Fehler');
+                    }
+                    const opt = new Option(data.name, String(data.id));
+                    let group = data.parent ? sel.querySelector('option[value="' + data.parent + '"]')?.parentElement : null;
+                    if (!group) {
+                        group = document.createElement('optgroup');
+                        group.label = data.name;
+                        sel.append(group);
+                    }
+                    opt.dataset.fresh = '1';
+                    group.append(opt);
+                    create.hidden = true;
+                    choose(opt);
+                } catch (e) {
+                    msg.textContent = e.message || 'Anlegen fehlgeschlagen.';
+                    ok.disabled = false;
+                }
+            });
+            create.append(text, parent, ok, cancel, msg);
+            create.hidden = false;
+            parent.focus();
+        };
+
+        input.addEventListener('focus', () => { input.select(); render(); });
+        input.addEventListener('input', render);
+        input.addEventListener('blur', () => { close(); if (create.hidden) { input.value = label(); } });
+        input.addEventListener('keydown', (e) => {
+            if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+                e.preventDefault();
+                if (list.hidden) { render(); }
+                cursor = Math.max(0, Math.min(items.length - 1, cursor + (e.key === 'ArrowDown' ? 1 : -1)));
+                mark();
+                items[cursor]?.scrollIntoView({ block: 'nearest' });
+            } else if (e.key === 'Enter') {
+                if (!list.hidden && cursor >= 0) {
+                    e.preventDefault();
+                    items[cursor].dispatchEvent(new MouseEvent('mousedown'));
+                }
+            } else if (e.key === 'Escape') {
+                close();
+                input.value = label();
+            }
+        });
+    });
+};
+document.addEventListener('DOMContentLoaded', () => initCombos(document));
+window.initCombos = initCombos;
+
+// Zurück: zur vorigen Seite der App, sonst zur Übersicht (Link-Ziel).
+document.addEventListener('DOMContentLoaded', () => {
+    const back = document.querySelector('[data-back]');
+    if (!back) {
+        return;
+    }
+    let sameOrigin = false;
+    try {
+        sameOrigin = document.referrer !== '' && new URL(document.referrer).origin === location.origin && document.referrer !== location.href;
+    } catch (e) {
+        sameOrigin = false;
+    }
+    if (sameOrigin && history.length > 1) {
+        back.addEventListener('click', (e) => { e.preventDefault(); history.back(); });
+    }
+});
+
+// Auf-/Zugeklappt merken (z. B. Verlauf in den Umsätzen)
+document.addEventListener('DOMContentLoaded', () => {
+    document.querySelectorAll('details[data-remember]').forEach((d) => {
+        const key = 'open:' + d.dataset.remember;
+        try {
+            const saved = localStorage.getItem(key);
+            if (saved !== null) { d.open = saved === '1'; }
+            d.addEventListener('toggle', () => localStorage.setItem(key, d.open ? '1' : '0'));
+        } catch (e) { /* ohne Speicher einfach offen */ }
+    });
+});
+
+// Offener Tab ohne Aktivität: nach 60 Minuten neu laden, der Server meldet dann ab und zeigt die Anmeldung.
+(() => {
+    if (!document.documentElement.hasAttribute('data-idle-logout')) {
+        return;
+    }
+    const limit = 60 * 60 * 1000 + 5000;
+    let timer;
+    const reset = () => { clearTimeout(timer); timer = setTimeout(() => window.location.reload(), limit); };
+    const origFetch = window.fetch.bind(window);
+    window.fetch = (...args) => { reset(); return origFetch(...args); };
+    reset();
+})();

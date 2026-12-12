@@ -35,7 +35,7 @@ final class Categorizer
         foreach ($this->hibiscus->transactionsForRules() as $tx) {
             $id = (int) $tx['id'];
             $now = $current[$id] ?? null;
-            if ('manual' === ($now['source'] ?? null)) {
+            if (\in_array($now['source'] ?? null, ['manual', 'receipt'], true)) {
                 continue;
             }
             $hit = $matcher->match($tx);
