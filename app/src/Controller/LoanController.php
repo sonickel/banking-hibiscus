@@ -33,6 +33,14 @@ final class LoanController extends AbstractController
         $accountIds = array_map(static fn (array $a) => (int) $a['id'], $accounts);
 
         // Vorbelegung aus einem erkannten Darlehenskonto
+        if (null !== $loan) {
+            // Aus der Datenbank kommt "0.950"; im Formular deutsch anzeigen, sonst liest number() den Punkt als Tausendertrenner
+            foreach (['principal' => 2, 'interest_rate' => 3, 'monthly_rate' => 2] as $key => $dec) {
+                if (null !== $loan[$key] && '' !== (string) $loan[$key]) {
+                    $loan[$key] = number_format((float) $loan[$key], $dec, ',', '.');
+                }
+            }
+        }
         $values = $loan ?? ['name' => '', 'konto_id' => null, 'principal' => '', 'interest_rate' => '', 'monthly_rate' => '', 'start_date' => '', 'fixed_until' => '', 'note' => ''];
         if (null === $loan && ctype_digit((string) $request->query->get('konto')) && \in_array((int) $request->query->get('konto'), $accountIds, true)) {
             $values['konto_id'] = (int) $request->query->get('konto');
