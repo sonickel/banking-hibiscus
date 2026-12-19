@@ -83,12 +83,16 @@
 
         <div class="loan-details">
             <details>
-                <summary>Tilgungsplan nach Jahren</summary>
+                <summary>Tilgungsplan nach Jahren (ab Beginn)</summary>
+                <p class="muted small">Vergangene Jahre sind aus Vertragsdaten und Sondertilgungen nachgerechnet, ab der nächsten Rate gilt die echte Restschuld der Bank.</p>
                 <table class="plan-table">
                     <thead><tr><th>Jahr</th><th>Zinsen</th><th>Tilgung</th><th>Restschuld Jahresende</th></tr></thead>
                     <tbody>
                     {% for y in l.years %}
-                        <tr class="{{ l.fixed_until and y.year == l.fixed_until|date('Y') ? 'is-mark' }}"><td>{{ y.year }}</td><td>{{ m.amount(y.interest) }}</td><td>{{ m.amount(y.principal) }}</td><td>{{ m.amount(-y.balance) }}</td></tr>
+                        <tr class="plan-{{ y.state }} {{ l.fixed_until and y.year == l.fixed_until|date('Y') ? 'is-mark' }}"><td>{{ y.year }}{% if y.state == 'current' %} <span class="badge">heute</span>{% endif %}</td><td>{{ m.amount(y.interest) }}</td><td>{{ m.amount(y.principal) }}</td><td>{{ m.amount(-y.balance) }}</td></tr>
+                        {% if y.state == 'current' %}
+                        <tr class="plan-open"><td class="small">davon noch offen ({{ y.open_count }} {{ y.open_count == 1 ? 'Rate' : 'Raten' }})</td><td>{{ m.amount(y.open_interest) }}</td><td>{{ m.amount(y.open_principal) }}</td><td class="small muted">Restschuld heute {{ m.amount(-l.balance) }}</td></tr>
+                        {% endif %}
                     {% endfor %}
                     </tbody>
                 </table>
