@@ -15,6 +15,10 @@ document.addEventListener('DOMContentLoaded', () => {
     }
     const initial = el.dataset.bankmode;
     const url = el.dataset.statusUrl;
+    // Nur während der Umschaltung abfragen: eine Dauerabfrage hielte die Sitzung ewig offen (kein Logout nach 60 Minuten).
+    if (initial !== 'switching') {
+        return;
+    }
     const poll = async () => {
         try {
             const res = await fetch(url, { credentials: 'same-origin', cache: 'no-store' });
@@ -30,9 +34,9 @@ document.addEventListener('DOMContentLoaded', () => {
         } catch (e) {
             // Netzwerkfehler: einfach weiter versuchen
         }
-        setTimeout(poll, initial === 'switching' ? 1500 : 5000);
+        setTimeout(poll, 1500);
     };
-    setTimeout(poll, initial === 'switching' ? 1500 : 5000);
+    setTimeout(poll, 1500);
 });
 
 // Umsätze: Filter ändern lädt sofort neu, "Freier Zeitraum" blendet Von/Bis ein.
