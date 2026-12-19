@@ -6,6 +6,7 @@ namespace App\Controller;
 
 use App\Hibiscus\HibiscusReader;
 use App\Loan\LoanOverview;
+use App\Loan\LoanDetector;
 use App\Loan\LoanRepository;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\Request;
@@ -48,6 +49,22 @@ final class LoanController extends AbstractController
                 if ((int) $a['id'] === $values['konto_id']) {
                     $values['name'] = (string) ($a['bezeichnung'] ?: $a['name']);
                 }
+            }
+        }
+
+        // Eckdaten aus den Buchungen des Darlehenskontos erkennen
+        $detected = null;
+        if (null !== $values['konto_id'] && '' !== (string) $values['konto_id'] && $hibiscus->isAvailable()) {
+            $detected = LoanDetector::detect($hibiscus->bookingsOnAccount((int) $values['konto_id']));
+            $take = null === $loan || $request->query->getBoolean('uebernehmen');
+            $fill = ['principal' => [$detected['principal'], 2], 'monthly_rate' => [$detected['monthly_rate'], 2]];
+            foreach ($fill as $key => [$v, $dec]) {
+                if (null !== $v && ($take || '' === (string) $values[$key])) {
+                    $values[$key] = number_format($v, $dec, ',', '.');
+                }
+            }
+            if (null !== $detected['start_date'] && ($take || '' === (string) $values['start_date'])) {
+                $values['start_date'] = $detected['start_date'];
             }
         }
 
@@ -110,6 +127,7 @@ final class LoanController extends AbstractController
         return $this->render('loans/edit.html.twig', [
             'loan' => $loan,
             'values' => $values,
+            'detected' => $detected,
             'accounts' => $accounts,
             'errors' => $errors,
         ], new Response(status: [] === $errors ? 200 : 422));

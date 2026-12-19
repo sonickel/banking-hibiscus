@@ -18,6 +18,18 @@
                     <option value="{{ a.id }}" {{ values.konto_id == a.id ? 'selected' }}>{{ a.bezeichnung ?: a.name }} · {{ a.iban ?: a.kontonummer }}{{ a.acctype >= 40 and a.acctype < 50 ? ' (Darlehen)' }}</option>
                 {% endfor %}
             </select></label>
+        {% if detected and (detected.principal or detected.monthly_rate) %}
+        <div class="detect-box">
+            <strong>Aus den Buchungen erkannt</strong>
+            <ul class="small">
+                {% if detected.payouts|length %}<li>Auszahlung{{ detected.payouts|length > 1 ? 'en in ' ~ detected.payouts|length ~ ' Teilen' }}: {{ detected.principal|number_format(2, ',', '.') }} €
+                    {% if detected.payouts|length > 1 %}({% for p in detected.payouts %}{{ p.datum|date('d.m.Y') }}: {{ p.betrag|number_format(2, ',', '.') }} €{{ not loop.last ? ', ' }}{% endfor %}){% else %}am {{ detected.start_date|date('d.m.Y') }}{% endif %}</li>{% endif %}
+                {% if detected.commitment_count %}<li>Bereitstellungszinsen bis zur letzten Auszahlung: {{ detected.commitment_interest|number_format(2, ',', '.') }} € ({{ detected.commitment_count }} Buchungen)</li>{% endif %}
+                {% if detected.monthly_rate %}<li>Monatliche Rate: {{ detected.monthly_rate|number_format(2, ',', '.') }} € (seit {{ detected.rate_since|date('m/Y') }})</li>{% endif %}
+            </ul>
+            {% if loan %}<a class="btn btn-ghost btn-sm" href="{{ path('app_loan_edit', {id: loan.id, uebernehmen: 1}) }}">Erkannte Werte übernehmen</a>{% endif %}
+        </div>
+        {% endif %}
         <div class="form-grid">
             <label class="form-row"><span class="form-label">Kreditbetrag (Auszahlung)</span>
                 <input class="input amount-input" name="principal" inputmode="decimal" required value="{{ values.principal }}" placeholder="100.000,00"></label>

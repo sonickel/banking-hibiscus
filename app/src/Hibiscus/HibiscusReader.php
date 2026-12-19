@@ -296,6 +296,20 @@ final class HibiscusReader
     }
 
     /**
+     * Alle Buchungen eines Kontos, älteste zuerst (für die Darlehenserkennung).
+     *
+     * @return list<array{datum: string, betrag: float, zweck: string}>
+     */
+    public function bookingsOnAccount(int $kontoId): array
+    {
+        return array_map(static fn (array $r) => ['datum' => (string) $r['datum'], 'betrag' => (float) $r['betrag'], 'zweck' => self::joinPurpose($r)],
+            $this->connection->fetchAllAssociative(
+                'SELECT datum, betrag, zweck, zweck2, zweck3 FROM umsatz WHERE konto_id = ? ORDER BY datum, id',
+                [$kontoId], [ParameterType::INTEGER],
+            ));
+    }
+
+    /**
      * Gutschriften auf einem Konto (bei Darlehenskonten: Raten und Sondertilgungen).
      *
      * @return list<array{id: int, datum: string, betrag: float, zweck: string}>
