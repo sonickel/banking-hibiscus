@@ -533,3 +533,12 @@ document.addEventListener('DOMContentLoaded', () => {
     window.fetch = (...args) => { reset(); return origFetch(...args); };
     reset();
 })();
+
+// Löschen nur nach Rückfrage (Formulare mit data-confirm)
+document.addEventListener('submit', (e) => {
+    const f = e.target;
+    if (f instanceof HTMLFormElement && f.dataset.confirm && !window.confirm(f.dataset.confirm)) {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+    }
+}, true);

@@ -55,5 +55,11 @@
         <p class="muted small">Bereits gezahlte Sondertilgungen musst du nicht eintragen: Sie stehen als Buchungen auf dem Darlehenskonto und fließen automatisch ein. Die geplante Sondertilgung rechnet die App für jedes künftige Jahr ein. Im laufenden Jahr nur dann, wenn noch keine Sondertilgung gebucht ist.</p>
         <div class="form-actions"><button class="btn btn-primary" type="submit">Speichern</button></div>
     </form>
+    {% if loan %}
+    <form class="loan-delete" method="post" action="{{ path('app_loan_delete', {id: loan.id}) }}" data-confirm="Kredit „{{ loan.name }}“ wirklich aus der App entfernen? Die Buchungen bei der Bank bleiben erhalten.">
+        <input type="hidden" name="_csrf_token" value="{{ csrf_token('loan-delete' ~ loan.id) }}">
+        <button class="btn btn-ghost btn-sm" type="submit">Kredit aus der App entfernen</button>
+    </form>
+    {% endif %}
 </section>
 {% endblock %}

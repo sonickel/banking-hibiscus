@@ -124,9 +124,9 @@
     {% endif %}
 </section>
 
-{% if loans.loans is not empty or loans.unlinked is not empty %}
+{% if loans.loans is not empty or loans.unlinked is not empty or bauspar is not empty %}
 <section class="card">
-    <header class="card-head"><h2>Kredite</h2><a class="link" href="{{ path('app_loans') }}">Details</a></header>
+    <header class="card-head"><h2>Kredite & Bausparen</h2><a class="link" href="{{ path('app_loans') }}">Details</a></header>
     <ul class="accounts">
         {% for l in loans.loans %}
             <li class="account">
@@ -138,6 +138,20 @@
                     <div class="account-side">
                         {{ m.amount(-l.balance) }}
                         <span class="sync">Rate {{ m.amount(l.loan.monthly_rate) }}</span>
+                    </div>
+                </a>
+            </li>
+        {% endfor %}
+        {% for b in bauspar %}
+            <li class="account">
+                <a href="{{ path('app_loans') }}">
+                    <div class="account-main">
+                        <span class="account-name">{{ b.contract.name }}</span>
+                        <span class="muted small">{{ b.pct|number_format(1, ',') }} % von {{ m.amount(b.contract.target_sum) }} angespart</span>
+                    </div>
+                    <div class="account-side">
+                        {{ m.amount(b.balance) }}
+                        {% if b.rate %}<span class="sync">Rate {{ m.amount(b.rate) }}</span>{% endif %}
                     </div>
                 </a>
             </li>

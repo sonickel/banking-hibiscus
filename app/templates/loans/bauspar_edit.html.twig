@@ -30,7 +30,7 @@
         <div class="form-actions"><button class="btn btn-primary" type="submit">Speichern</button></div>
     </form>
     {% if row %}
-    <form class="loan-delete" method="post" action="{{ path('app_bauspar_delete', {id: row.id}) }}">
+    <form class="loan-delete" method="post" action="{{ path('app_bauspar_delete', {id: row.id}) }}" data-confirm="Bausparvertrag „{{ row.name }}“ wirklich löschen?">
         <input type="hidden" name="_csrf_token" value="{{ csrf_token('bauspar-del-' ~ row.id) }}">
         <button class="btn btn-ghost btn-sm" type="submit">Bausparvertrag löschen</button>
     </form>

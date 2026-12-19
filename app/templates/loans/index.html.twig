@@ -1,9 +1,9 @@
 {% extends 'layout.html.twig' %}
 {% import '_money.html.twig' as m %}
-{% block title %}Kredite{% endblock %}
-{% block heading %}Kredite{% endblock %}
+{% block title %}Kredite & Bausparen{% endblock %}
+{% block heading %}Kredite & Bausparen{% endblock %}
 {% block subheading %}<p class="muted">Restschuld vom Darlehenskonto, Zins und Tilgung berechnet aus deinen Vertragsdaten.</p>{% endblock %}
-{% block actions %}<a class="btn btn-primary btn-sm" href="{{ path('app_loan_new') }}">+ Kredit anlegen</a>{% endblock %}
+{% block actions %}<a class="btn btn-primary btn-sm" href="{{ path('app_loan_new') }}">+ Kredit</a> <a class="btn btn-ghost btn-sm" href="{{ path('app_bauspar_new') }}">+ Bausparvertrag</a>{% endblock %}
 
 {% macro months(n) %}{{ n >= 12 ? (n // 12) ~ ' J. ' }}{{ n % 12 ? (n % 12) ~ ' Mon.' }}{% endmacro %}
 
@@ -21,12 +21,20 @@
     </div></section>
 {% endif %}
 
-{% if loans|length > 1 %}
+{% set bs_total = 0 %}{% set bs_rate = 0 %}
+{% for b in bauspar %}{% set bs_total = bs_total + b.balance %}{% set bs_rate = bs_rate + (b.rate ?: 0) %}{% endfor %}
+{% if loans|length > 1 or bauspar is not empty %}
     <section class="kpis">
         <div class="kpi"><span class="kpi-label">Restschuld gesamt</span><span class="kpi-value">{{ m.amount(-total_balance) }}</span></div>
-        <div class="kpi"><span class="kpi-label">Raten pro Monat</span><span class="kpi-value">{{ m.amount(total_rate) }}</span></div>
+        {% if bauspar is not empty %}
+        <div class="kpi"><span class="kpi-label">Bausparguthaben</span><span class="kpi-value">{{ m.amount(bs_total) }}</span></div>
+        <div class="kpi"><span class="kpi-label">Netto-Schuld</span><span class="kpi-value">{{ m.amount(bs_total - total_balance) }}</span></div>
+        {% endif %}
+        <div class="kpi"><span class="kpi-label">Raten pro Monat{{ bs_rate ? ' (inkl. Bausparen)' }}</span><span class="kpi-value">{{ m.amount(total_rate + bs_rate) }}</span></div>
     </section>
 {% endif %}
+
+{% if loans is not empty %}<h2 class="section-title">Kredite</h2>{% endif %}
 
 {% for l in loans %}
     {% set loan = l.loan %}
@@ -116,18 +124,14 @@
             {% endif %}
         </div>
         {% if loan.note %}<p class="muted small">{{ loan.note }}</p>{% endif %}
-        <form class="loan-delete" method="post" action="{{ path('app_loan_delete', {id: loan.id}) }}">
-            <input type="hidden" name="_csrf_token" value="{{ csrf_token('loan-delete' ~ loan.id) }}">
-            <button class="link-btn" type="submit">Kredit aus der App entfernen</button>
-        </form>
     </section>
 {% endfor %}
 
-<h2 class="section-title">Bausparen</h2>
+{% if bauspar is not empty %}<h2 class="section-title">Bausparen</h2>{% endif %}
 {% for b in bauspar %}
 <section class="card loan-card">
     <div class="loan-head">
-        <h3>{{ b.contract.name }}</h3>
+        <div><h2>{{ b.contract.name }}</h2><p class="muted small">Bausparsumme {{ m.amount(b.contract.target_sum) }} · Guthaben (kein Kredit)</p></div>
         <a class="btn btn-ghost btn-sm" href="{{ path('app_bauspar_edit', {id: b.contract.id}) }}">Bearbeiten</a>
     </div>
     <div class="loan-kpis">
@@ -142,8 +146,5 @@
         Bauspardarlehen bei Zuteilung heute: {{ m.amount(b.loan_amount) }}.{% if b.full_date %} Voll angespart ca. {{ b.full_date|date('m/Y') }}.{% endif %}</p>
     {% if b.contract.note %}<p class="muted small">{{ b.contract.note }}</p>{% endif %}
 </section>
-{% else %}
-<p class="muted">Noch kein Bausparvertrag eingetragen.</p>
 {% endfor %}
-<p><a class="btn btn-ghost btn-sm" href="{{ path('app_bauspar_new') }}">+ Bausparvertrag anlegen</a></p>
 {% endblock %}
