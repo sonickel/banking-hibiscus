@@ -42,13 +42,13 @@ final class LoanController extends AbstractController
         // Vorbelegung aus einem erkannten Darlehenskonto
         if (null !== $loan) {
             // Aus der Datenbank kommt "0.950"; im Formular deutsch anzeigen, sonst liest number() den Punkt als Tausendertrenner
-            foreach (['principal' => 2, 'interest_rate' => 3, 'monthly_rate' => 2] as $key => $dec) {
-                if (null !== $loan[$key] && '' !== (string) $loan[$key]) {
+            foreach (['principal' => 2, 'interest_rate' => 3, 'monthly_rate' => 2, 'planned_extra' => 2] as $key => $dec) {
+                if (null !== ($loan[$key] ?? null) && '' !== (string) $loan[$key]) {
                     $loan[$key] = number_format((float) $loan[$key], $dec, ',', '.');
                 }
             }
         }
-        $values = $loan ?? ['name' => '', 'konto_id' => null, 'principal' => '', 'interest_rate' => '', 'monthly_rate' => '', 'start_date' => '', 'fixed_until' => '', 'note' => ''];
+        $values = $loan ?? ['name' => '', 'konto_id' => null, 'principal' => '', 'interest_rate' => '', 'monthly_rate' => '', 'start_date' => '', 'fixed_until' => '', 'planned_extra' => '', 'planned_extra_month' => 7, 'note' => ''];
         if (null === $loan && ctype_digit((string) $request->query->get('konto')) && \in_array((int) $request->query->get('konto'), $accountIds, true)) {
             $values['konto_id'] = (int) $request->query->get('konto');
             foreach ($accounts as $a) {
@@ -88,6 +88,8 @@ final class LoanController extends AbstractController
                 'monthly_rate' => (string) $in->get('monthly_rate'),
                 'start_date' => (string) $in->get('start_date'),
                 'fixed_until' => (string) $in->get('fixed_until'),
+                'planned_extra' => trim((string) $in->get('planned_extra')),
+                'planned_extra_month' => max(1, min(12, (int) $in->get('planned_extra_month', 7))),
                 'note' => mb_substr(trim((string) $in->get('note')), 0, 2000),
             ];
             $principal = self::number($values['principal']);
@@ -113,6 +115,10 @@ final class LoanController extends AbstractController
             if ('' !== $values['fixed_until'] && null === $fixed) {
                 $errors[] = 'Ende der Zinsbindung ist kein gültiges Datum.';
             }
+            $extra = '' === $values['planned_extra'] ? null : self::number($values['planned_extra']);
+            if ('' !== $values['planned_extra'] && (null === $extra || $extra < 0)) {
+                $errors[] = 'Geplante Sondertilgung ist kein gültiger Betrag.';
+            }
             if ([] === $errors) {
                 $loans->save($loan ? (int) $loan['id'] : null, [
                     'konto_id' => $values['konto_id'],
@@ -122,6 +128,8 @@ final class LoanController extends AbstractController
                     'monthly_rate' => number_format((float) $payment, 2, '.', ''),
                     'start_date' => $start->format('Y-m-d'),
                     'fixed_until' => $fixed?->format('Y-m-d'),
+                    'planned_extra' => null === $extra || $extra <= 0 ? null : number_format($extra, 2, '.', ''),
+                    'planned_extra_month' => $values['planned_extra_month'],
                     'note' => '' === $values['note'] ? null : $values['note'],
                 ]);
                 $this->addFlash('success', \sprintf('Kredit „%s“ gespeichert.', $values['name']));

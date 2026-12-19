@@ -18,19 +18,23 @@ final class LoanCalculator
      * @return array{rows: list<array{date: \DateTimeImmutable, interest: float, principal: float, balance: float}>,
      *               payoff: ?\DateTimeImmutable, interest_total: float, endless: bool}
      */
-    public static function schedule(float $balance, float $ratePct, float $payment, \DateTimeImmutable $firstPayment): array
+    public static function schedule(float $balance, float $ratePct, float $payment, \DateTimeImmutable $firstPayment, float $annualExtra = 0.0, int $extraMonth = 7, ?int $skipYear = null): array
     {
         $rows = [];
         $interestTotal = 0.0;
         $date = $firstPayment;
         $balance = round(max(0.0, $balance), 2);
-        $endless = $payment <= round($balance * $ratePct / 1200, 2);
+        $endless = $annualExtra <= 0 && $payment <= round($balance * $ratePct / 1200, 2);
         for ($i = 0; $balance > 0.004 && $i < self::MAX_MONTHS && !$endless; ++$i) {
             $interest = round($balance * $ratePct / 1200, 2);
             $principal = min(round($payment - $interest, 2), $balance);
-            $balance = round($balance - $principal, 2);
+            $extra = 0.0;
+            if ($annualExtra > 0 && (int) $date->format('n') === $extraMonth && (int) $date->format('Y') !== $skipYear) {
+                $extra = min($annualExtra, $balance - $principal);
+            }
+            $balance = round($balance - $principal - $extra, 2);
             $interestTotal += $interest;
-            $rows[] = ['date' => $date, 'interest' => $interest, 'principal' => $principal, 'balance' => $balance];
+            $rows[] = ['date' => $date, 'interest' => $interest, 'principal' => $principal + $extra, 'balance' => $balance, 'extra' => $extra];
             $date = $date->modify('+1 month');
         }
 

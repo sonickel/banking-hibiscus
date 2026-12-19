@@ -61,6 +61,11 @@
             </dl>
         </div>
 
+        {% if l.planned_extra %}{% set pe = l.planned_extra %}
+            <p class="loan-saved">Mit geplanter Sondertilgung von {{ m.amount(pe.amount) }} jedes Jahr im {{ ['Januar','Februar','März','April','Mai','Juni','Juli','August','September','Oktober','November','Dezember'][pe.month - 1] }}{{ pe.skip_this_year ? ' (dieses Jahr schon erfolgt)' }}:
+            {% if l.balance_at_fixed is not null %}Restschuld zum Ende der Zinsbindung <strong>{{ m.amount(-l.balance_at_fixed) }}</strong> statt {{ m.amount(-pe.balance_at_fixed_without) }}.{% endif %}
+            {% if l.payoff %}Schuldenfrei {{ l.payoff|date('m/Y') }}{% if pe.payoff_without %} statt {{ pe.payoff_without|date('m/Y') }}{% endif %}, rund {{ m.amount(pe.interest_saved) }} weniger Zinsen.{% endif %}</p>
+        {% endif %}
         {% if l.saved %}
             <p class="loan-saved">Durch Sondertilgungen {{ m.amount(l.saved.amount) }} weniger Schulden als geplant: <strong>{{ _self.months(l.saved.months) }} früher schuldenfrei</strong> und rund {{ m.amount(l.saved.interest) }} Zinsen gespart.</p>
         {% elseif not l.from_bank and l.konto is null %}
@@ -89,7 +94,7 @@
                     <thead><tr><th>Jahr</th><th>Zinsen</th><th>Tilgung</th><th>Restschuld Jahresende</th></tr></thead>
                     <tbody>
                     {% for y in l.years %}
-                        <tr class="plan-{{ y.state }} {{ l.fixed_until and y.year == l.fixed_until|date('Y') ? 'is-mark' }}"><td>{{ y.year }}{% if y.state == 'current' %} <span class="badge">heute</span>{% endif %}</td><td>{{ m.amount(y.interest) }}</td><td>{{ m.amount(y.principal) }}</td><td>{{ m.amount(-y.balance) }}</td></tr>
+                        <tr class="plan-{{ y.state }} {{ l.fixed_until and y.year == l.fixed_until|date('Y') ? 'is-mark' }}"><td>{{ y.year }}{% if y.state == 'current' %} <span class="badge">heute</span>{% endif %}</td><td>{{ m.amount(y.interest) }}</td><td>{{ m.amount(y.principal) }}</td><td>{% if y.end %}<strong>Endschuld {{ m.amount(-y.balance) }}</strong>{% else %}{{ m.amount(-y.balance) }}{% endif %}</td></tr>
                         {% if y.state == 'current' %}
                         <tr class="plan-open"><td class="small">davon noch offen ({{ y.open_count }} {{ y.open_count == 1 ? 'Rate' : 'Raten' }})</td><td>{{ m.amount(y.open_interest) }}</td><td>{{ m.amount(y.open_principal) }}</td><td class="small muted">Restschuld heute {{ m.amount(-l.balance) }}</td></tr>
                         {% endif %}

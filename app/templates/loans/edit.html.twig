@@ -41,10 +41,18 @@
                 <input class="input" type="date" name="start_date" required value="{{ values.start_date }}"></label>
             <label class="form-row"><span class="form-label">Zinsbindung bis <span class="muted">(optional)</span></span>
                 <input class="input" type="date" name="fixed_until" value="{{ values.fixed_until }}"></label>
+            <label class="form-row"><span class="form-label">Geplante Sondertilgung pro Jahr <span class="muted">(optional)</span></span>
+                <input class="input amount-input" name="planned_extra" inputmode="decimal" value="{{ values.planned_extra }}" placeholder="5.000,00"></label>
+            <label class="form-row"><span class="form-label">im Monat</span>
+                <select class="input" name="planned_extra_month">
+                    {% for mo, n in {1:'Januar',2:'Februar',3:'März',4:'April',5:'Mai',6:'Juni',7:'Juli',8:'August',9:'September',10:'Oktober',11:'November',12:'Dezember'} %}
+                        <option value="{{ mo }}" {{ (values.planned_extra_month ?? 7) == mo ? 'selected' }}>{{ n }}</option>
+                    {% endfor %}
+                </select></label>
         </div>
         <label class="form-row"><span class="form-label">Notiz</span>
             <textarea class="input" name="note" rows="2" maxlength="2000">{{ values.note }}</textarea></label>
-        <p class="muted small">Sondertilgungen musst du nicht eintragen: Sie stehen als Buchungen auf dem Darlehenskonto und fließen automatisch ein.</p>
+        <p class="muted small">Bereits gezahlte Sondertilgungen musst du nicht eintragen: Sie stehen als Buchungen auf dem Darlehenskonto und fließen automatisch ein. Die geplante Sondertilgung rechnet die App für jedes künftige Jahr ein. Im laufenden Jahr nur dann, wenn noch keine Sondertilgung gebucht ist.</p>
         <div class="form-actions"><button class="btn btn-primary" type="submit">Speichern</button></div>
     </form>
 </section>
