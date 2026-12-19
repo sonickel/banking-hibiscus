@@ -6,6 +6,8 @@ namespace App\Controller;
 
 use App\Hibiscus\HibiscusReader;
 use App\Loan\LoanOverview;
+use App\Loan\BausparCalculator;
+use App\Loan\BausparRepository;
 use App\Loan\LoanDetector;
 use App\Loan\LoanRepository;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
@@ -17,9 +19,13 @@ use Symfony\Component\Routing\Attribute\Route;
 final class LoanController extends AbstractController
 {
     #[Route('/kredite', name: 'app_loans', methods: ['GET'])]
-    public function index(LoanOverview $overview): Response
+    public function index(LoanOverview $overview, BausparRepository $bauspar, HibiscusReader $hibiscus): Response
     {
-        return $this->render('loans/index.html.twig', $overview->build());
+        $today = new \DateTimeImmutable('today');
+        $contracts = array_map(static fn (array $c) => BausparCalculator::evaluate($c,
+            $hibiscus->isAvailable() ? $hibiscus->debitsMatching((string) $c['match_text'], (new \DateTimeImmutable((string) $c['balance_date']))->modify('-13 months')->format('Y-m-d')) : [], $today), $bauspar->all());
+
+        return $this->render('loans/index.html.twig', $overview->build() + ['bauspar' => $contracts]);
     }
 
     #[Route('/kredite/neu', name: 'app_loan_new', methods: ['GET', 'POST'])]

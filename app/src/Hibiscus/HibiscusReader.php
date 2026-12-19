@@ -296,6 +296,24 @@ final class HibiscusReader
     }
 
     /**
+     * Abbuchungen von normalen Konten ab einem Datum, deren Empfänger oder Zweck den Text enthält (z. B. Bausparraten).
+     *
+     * @return list<array{datum: string, betrag: float}>
+     */
+    public function debitsMatching(string $text, string $since): array
+    {
+        $like = '%'.addcslashes($text, '%_\\').'%';
+
+        return array_map(static fn (array $r) => ['datum' => (string) $r['datum'], 'betrag' => (float) $r['betrag']],
+            $this->connection->fetchAllAssociative(
+                'SELECT u.datum, u.betrag FROM umsatz u JOIN konto k ON k.id = u.konto_id
+                 WHERE u.betrag < 0 AND u.datum > ? AND '.self::NOT_LOAN.'
+                   AND (u.empfaenger_name LIKE ? OR u.zweck LIKE ? OR u.zweck2 LIKE ? OR u.zweck3 LIKE ?) ORDER BY u.datum, u.id',
+                [$since, $like, $like, $like, $like],
+            ));
+    }
+
+    /**
      * Alle Buchungen eines Kontos, älteste zuerst (für die Darlehenserkennung).
      *
      * @return list<array{datum: string, betrag: float, zweck: string}>

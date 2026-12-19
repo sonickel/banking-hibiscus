@@ -117,4 +117,28 @@
         </form>
     </section>
 {% endfor %}
+
+<h2 class="section-title">Bausparen</h2>
+{% for b in bauspar %}
+<section class="card loan-card">
+    <div class="loan-head">
+        <h3>{{ b.contract.name }}</h3>
+        <a class="btn btn-ghost btn-sm" href="{{ path('app_bauspar_edit', {id: b.contract.id}) }}">Bearbeiten</a>
+    </div>
+    <div class="loan-kpis">
+        <div><span class="muted small">Guthaben (geschätzt)</span><strong>{{ m.amount(b.balance) }}</strong></div>
+        <div><span class="muted small">Bausparsumme</span><strong>{{ m.amount(b.contract.target_sum) }}</strong></div>
+        <div><span class="muted small">Sparrate</span><strong>{{ b.rate ? m.amount(b.rate) : '–' }}</strong></div>
+        <div><span class="muted small">Mindestguthaben {{ b.contract.min_pct|number_format(0, ',', '.') }} %</span>
+            <strong>{% if b.balance >= b.min_amount %}erreicht{% elseif b.min_date %}ca. {{ b.min_date|date('m/Y') }}{% else %}–{% endif %}</strong></div>
+    </div>
+    <div class="progress" role="img" aria-label="{{ b.pct }} % angespart"><span class="progress-bar progress-{{ min(100, (b.pct / 5)|round(0, 'floor') * 5) }}"></span></div>
+    <p class="muted small">{{ b.pct|number_format(1, ',', '.') }} % angespart. Stand {{ m.amount(b.contract.balance) }} vom {{ b.contract.balance_date|date('d.m.Y') }}, seitdem {{ m.amount(b.paid_since) }} eingezahlt{% if b.last_payment %} (zuletzt {{ b.last_payment|date('d.m.Y') }}){% endif %}{% if b.contract.annual_fee %}, Jahresentgelt abgezogen{% endif %}.
+        Bauspardarlehen bei Zuteilung heute: {{ m.amount(b.loan_amount) }}.{% if b.full_date %} Voll angespart ca. {{ b.full_date|date('m/Y') }}.{% endif %}</p>
+    {% if b.contract.note %}<p class="muted small">{{ b.contract.note }}</p>{% endif %}
+</section>
+{% else %}
+<p class="muted">Noch kein Bausparvertrag eingetragen.</p>
+{% endfor %}
+<p><a class="btn btn-ghost btn-sm" href="{{ path('app_bauspar_new') }}">+ Bausparvertrag anlegen</a></p>
 {% endblock %}
