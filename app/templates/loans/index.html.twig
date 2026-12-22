@@ -1,9 +1,9 @@
 {% extends 'layout.html.twig' %}
 {% import '_money.html.twig' as m %}
-{% block title %}Kredite{% endblock %}
-{% block heading %}Kredite{% endblock %}
+{% block title %}Kredite & Bausparen{% endblock %}
+{% block heading %}Kredite & Bausparen{% endblock %}
 {% block subheading %}<p class="muted">Restschuld vom Darlehenskonto, Zins und Tilgung berechnet aus deinen Vertragsdaten.</p>{% endblock %}
-{% block actions %}<a class="btn btn-primary btn-sm" href="{{ path('app_loan_new') }}">+ Kredit anlegen</a>{% endblock %}
+{% block actions %}<a class="btn btn-primary btn-sm" href="{{ path('app_loan_new') }}">+ Kredit</a> <a class="btn btn-ghost btn-sm" href="{{ path('app_bauspar_new') }}">+ Bausparvertrag</a>{% endblock %}
 
 {% macro months(n) %}{{ n >= 12 ? (n // 12) ~ ' J. ' }}{{ n % 12 ? (n % 12) ~ ' Mon.' }}{% endmacro %}
 
@@ -21,12 +21,20 @@
     </div></section>
 {% endif %}
 
-{% if loans|length > 1 %}
+{% set bs_total = 0 %}{% set bs_rate = 0 %}
+{% for b in bauspar %}{% set bs_total = bs_total + b.balance %}{% set bs_rate = bs_rate + (b.rate ?: 0) %}{% endfor %}
+{% if loans|length > 1 or bauspar is not empty %}
     <section class="kpis">
         <div class="kpi"><span class="kpi-label">Restschuld gesamt</span><span class="kpi-value">{{ m.amount(-total_balance) }}</span></div>
-        <div class="kpi"><span class="kpi-label">Raten pro Monat</span><span class="kpi-value">{{ m.amount(total_rate) }}</span></div>
+        {% if bauspar is not empty %}
+        <div class="kpi"><span class="kpi-label">Bausparguthaben</span><span class="kpi-value">{{ m.amount(bs_total) }}</span></div>
+        <div class="kpi"><span class="kpi-label">Netto-Schuld</span><span class="kpi-value">{{ m.amount(bs_total - total_balance) }}</span></div>
+        {% endif %}
+        <div class="kpi"><span class="kpi-label">Raten pro Monat{{ bs_rate ? ' (inkl. Bausparen)' }}</span><span class="kpi-value">{{ m.amount(total_rate + bs_rate) }}</span></div>
     </section>
 {% endif %}
+
+{% if loans is not empty %}<h2 class="section-title">Kredite</h2>{% endif %}
 
 {% for l in loans %}
     {% set loan = l.loan %}
@@ -61,6 +69,11 @@
             </dl>
         </div>
 
+        {% if l.planned_extra %}{% set pe = l.planned_extra %}
+            <p class="loan-saved">Mit geplanter Sondertilgung von {{ m.amount(pe.amount) }} jedes Jahr im {{ ['Januar','Februar','März','April','Mai','Juni','Juli','August','September','Oktober','November','Dezember'][pe.month - 1] }}{{ pe.skip_this_year ? ' (dieses Jahr schon erfolgt)' }}:
+            {% if l.balance_at_fixed is not null %}Restschuld zum Ende der Zinsbindung <strong>{{ m.amount(-l.balance_at_fixed) }}</strong> statt {{ m.amount(-pe.balance_at_fixed_without) }}.{% endif %}
+            {% if l.payoff %}Schuldenfrei {{ l.payoff|date('m/Y') }}{% if pe.payoff_without %} statt {{ pe.payoff_without|date('m/Y') }}{% endif %}, rund {{ m.amount(pe.interest_saved) }} weniger Zinsen.{% endif %}</p>
+        {% endif %}
         {% if l.saved %}
             <p class="loan-saved">Durch Sondertilgungen {{ m.amount(l.saved.amount) }} weniger Schulden als geplant: <strong>{{ _self.months(l.saved.months) }} früher schuldenfrei</strong> und rund {{ m.amount(l.saved.interest) }} Zinsen gespart.</p>
         {% elseif not l.from_bank and l.konto is null %}
@@ -83,12 +96,16 @@
 
         <div class="loan-details">
             <details>
-                <summary>Tilgungsplan nach Jahren</summary>
+                <summary>Tilgungsplan nach Jahren (ab Beginn)</summary>
+                <p class="muted small">Vergangene Jahre sind aus Vertragsdaten und Sondertilgungen nachgerechnet, ab der nächsten Rate gilt die echte Restschuld der Bank.</p>
                 <table class="plan-table">
                     <thead><tr><th>Jahr</th><th>Zinsen</th><th>Tilgung</th><th>Restschuld Jahresende</th></tr></thead>
                     <tbody>
                     {% for y in l.years %}
-                        <tr class="{{ l.fixed_until and y.year == l.fixed_until|date('Y') ? 'is-mark' }}"><td>{{ y.year }}</td><td>{{ m.amount(y.interest) }}</td><td>{{ m.amount(y.principal) }}</td><td>{{ m.amount(-y.balance) }}</td></tr>
+                        <tr class="plan-{{ y.state }} {{ l.fixed_until and y.year == l.fixed_until|date('Y') ? 'is-mark' }}"><td>{{ y.year }}{% if y.state == 'current' %} <span class="badge">heute</span>{% endif %}</td><td>{{ m.amount(y.interest) }}</td><td>{{ m.amount(y.principal) }}</td><td>{% if y.end %}<strong>Endschuld {{ m.amount(-y.balance) }}</strong>{% else %}{{ m.amount(-y.balance) }}{% endif %}</td></tr>
+                        {% if y.state == 'current' %}
+                        <tr class="plan-open"><td class="small">davon noch offen ({{ y.open_count }} {{ y.open_count == 1 ? 'Rate' : 'Raten' }})</td><td>{{ m.amount(y.open_interest) }}</td><td>{{ m.amount(y.open_principal) }}</td><td class="small muted">Restschuld heute {{ m.amount(-l.balance) }}</td></tr>
+                        {% endif %}
                     {% endfor %}
                     </tbody>
                 </table>
@@ -107,10 +124,27 @@
             {% endif %}
         </div>
         {% if loan.note %}<p class="muted small">{{ loan.note }}</p>{% endif %}
-        <form class="loan-delete" method="post" action="{{ path('app_loan_delete', {id: loan.id}) }}">
-            <input type="hidden" name="_csrf_token" value="{{ csrf_token('loan-delete' ~ loan.id) }}">
-            <button class="link-btn" type="submit">Kredit aus der App entfernen</button>
-        </form>
     </section>
+{% endfor %}
+
+{% if bauspar is not empty %}<h2 class="section-title">Bausparen</h2>{% endif %}
+{% for b in bauspar %}
+<section class="card loan-card">
+    <div class="loan-head">
+        <div><h2>{{ b.contract.name }}</h2><p class="muted small">Bausparsumme {{ m.amount(b.contract.target_sum) }} · Guthaben (kein Kredit)</p></div>
+        <a class="btn btn-ghost btn-sm" href="{{ path('app_bauspar_edit', {id: b.contract.id}) }}">Bearbeiten</a>
+    </div>
+    <div class="loan-kpis">
+        <div><span class="muted small">Guthaben (geschätzt)</span><strong>{{ m.amount(b.balance) }}</strong></div>
+        <div><span class="muted small">Bausparsumme</span><strong>{{ m.amount(b.contract.target_sum) }}</strong></div>
+        <div><span class="muted small">Sparrate</span><strong>{{ b.rate ? m.amount(b.rate) : '–' }}</strong></div>
+        <div><span class="muted small">Mindestguthaben {{ b.contract.min_pct|number_format(0, ',', '.') }} %</span>
+            <strong>{% if b.balance >= b.min_amount %}erreicht{% elseif b.min_date %}ca. {{ b.min_date|date('m/Y') }}{% else %}–{% endif %}</strong></div>
+    </div>
+    <div class="progress" role="img" aria-label="{{ b.pct }} % angespart"><span class="progress-bar progress-{{ min(100, (b.pct / 5)|round(0, 'floor') * 5) }}"></span></div>
+    <p class="muted small">{{ b.pct|number_format(1, ',', '.') }} % angespart. Stand {{ m.amount(b.contract.balance) }} vom {{ b.contract.balance_date|date('d.m.Y') }}, seitdem {{ m.amount(b.paid_since) }} eingezahlt{% if b.last_payment %} (zuletzt {{ b.last_payment|date('d.m.Y') }}){% endif %}{% if b.contract.annual_fee %}, Jahresentgelt abgezogen{% endif %}.
+        Bauspardarlehen bei Zuteilung heute: {{ m.amount(b.loan_amount) }}.{% if b.full_date %} Voll angespart ca. {{ b.full_date|date('m/Y') }}.{% endif %}</p>
+    {% if b.contract.note %}<p class="muted small">{{ b.contract.note }}</p>{% endif %}
+</section>
 {% endfor %}
 {% endblock %}

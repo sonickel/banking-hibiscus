@@ -1,0 +1,59 @@
+# Welche Mails überhaupt in Frage kommen. Anpassbar; eigene Datei: config/agent.local.yaml (gleicher Aufbau, ersetzt Listen).
+
+# Ordner, die nie gelesen werden (Teil des Ordnerpfads, ohne Groß-/Kleinschreibung)
+skip_folders:
+  - Trash
+  - Papierkorb
+  - Gelöscht
+  - Junk
+  - Spam
+  - Drafts
+  - Entwürfe
+  - Templates
+  - Vorlagen
+  - Outbox
+  - Postausgang
+  - Sent
+  - Gesendet
+
+# Absender, die nie ausgewertet werden (Teil der Absenderadresse)
+skip_senders:
+  - noreply@github.com
+  - linkedin.com
+  - facebookmail.com
+
+# Wörter, die auf einen Beleg hinweisen (Betreff oder Anfang des Textes)
+receipt_words:
+  - rechnung
+  - bestellung
+  - bestellt
+  - bestätigung
+  - zahlung
+  - zahlungsbeleg
+  - quittung
+  - beleg
+  - beitrag
+  - abbuchung
+  - lastschrift
+  - vertrag
+  - abo
+  - kündigung
+  - verlängerung
+  - invoice
+  - receipt
+  - order
+  - payment
+
+# Bekannte Händler: Teil der Absenderadresse => Name in der App
+merchants:
+  amazon.de: Amazon.de
+  amazon.com: Amazon
+  paypal.de: PayPal
+  paypal.com: PayPal
+  ebay.de: eBay
+  ebay.com: eBay
+  google.com: Google
+  apple.com: Apple
+  microsoft.com: Microsoft
+  netflix.com: Netflix
+  spotify.com: Spotify

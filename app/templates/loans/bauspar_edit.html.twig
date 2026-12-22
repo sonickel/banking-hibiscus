@@ -1,0 +1,39 @@
+{% extends 'layout.html.twig' %}
+{% block title %}Bausparvertrag{% endblock %}
+{% block heading %}{{ row ? 'Bausparvertrag bearbeiten' : 'Bausparvertrag anlegen' }}{% endblock %}
+{% block subheading %}<p class="muted">Trag einmal den Stand vom Kontoauszug ein. Die monatlichen Sparraten erkennt die App danach an den Abbuchungen von deinen Konten.</p>{% endblock %}
+{% block actions %}<a class="btn btn-ghost btn-sm" href="{{ path('app_loans') }}">← Kredite</a>{% endblock %}
+{% block content %}
+<section class="card form-card">
+    {% for e in errors %}<div class="flash flash-error" role="alert">{{ e }}</div>{% endfor %}
+    <form method="post" class="loan-form">
+        <input type="hidden" name="_csrf_token" value="{{ csrf_token('bauspar') }}">
+        <label class="form-row"><span class="form-label">Name</span>
+            <input class="input" name="name" maxlength="80" required value="{{ values.name }}"></label>
+        <div class="form-grid">
+            <label class="form-row"><span class="form-label">Bausparsumme</span>
+                <input class="input amount-input" name="target_sum" inputmode="decimal" required value="{{ values.target_sum }}" placeholder="70.000,00"></label>
+            <label class="form-row"><span class="form-label">Guthaben laut Auszug</span>
+                <input class="input amount-input" name="balance" inputmode="decimal" required value="{{ values.balance }}" placeholder="20.012,32"></label>
+            <label class="form-row"><span class="form-label">Stand vom</span>
+                <input class="input" type="date" name="balance_date" required value="{{ values.balance_date }}"></label>
+            <label class="form-row"><span class="form-label">Mindestguthaben für Zuteilung in %</span>
+                <input class="input amount-input" name="min_pct" inputmode="decimal" required value="{{ values.min_pct }}" placeholder="40"></label>
+            <label class="form-row"><span class="form-label">Jahresentgelt <span class="muted">(optional)</span></span>
+                <input class="input amount-input" name="annual_fee" inputmode="decimal" value="{{ values.annual_fee }}" placeholder="21,00"></label>
+            <label class="form-row"><span class="form-label">Sparraten erkennen an</span>
+                <input class="input" name="match_text" maxlength="100" required value="{{ values.match_text }}" placeholder="LBS"></label>
+        </div>
+        <p class="muted small">„Sparraten erkennen an“: Text im Empfänger oder Verwendungszweck der Abbuchung, z. B. „LBS“ oder die Vertragsnummer. Gezählt werden nur Abbuchungen nach dem Stichtag.</p>
+        <label class="form-row"><span class="form-label">Notiz</span>
+            <textarea class="input" name="note" rows="2" maxlength="2000">{{ values.note }}</textarea></label>
+        <div class="form-actions"><button class="btn btn-primary" type="submit">Speichern</button></div>
+    </form>
+    {% if row %}
+    <form class="loan-delete" method="post" action="{{ path('app_bauspar_delete', {id: row.id}) }}" data-confirm="Bausparvertrag „{{ row.name }}“ wirklich löschen?">
+        <input type="hidden" name="_csrf_token" value="{{ csrf_token('bauspar-del-' ~ row.id) }}">
+        <button class="btn btn-ghost btn-sm" type="submit">Bausparvertrag löschen</button>
+    </form>
+    {% endif %}
+</section>
+{% endblock %}

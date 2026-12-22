@@ -8,11 +8,22 @@ security:
             entity:
                 class: App\Entity\User
                 property: username
+        # Der Mail-Dienst hat kein Benutzerkonto; der Authenticator legt ihn pro Anfrage an.
+        mail_agent:
+            memory:
+                users: {}
 
     firewalls:
         dev:
             pattern: ^/(_profiler(/|$)|(_wdt|assets|build)/)
             security: false
+        # Schnittstelle für den Mail-Dienst auf dem PC: nur mit Schlüssel, ohne Sitzung und Cookies
+        mail_agent:
+            pattern: ^/api/agent/
+            stateless: true
+            provider: mail_agent
+            custom_authenticators: [App\Security\AgentTokenAuthenticator]
+            entry_point: App\Security\AgentTokenAuthenticator
         main:
             lazy: true
             provider: app_user
@@ -43,6 +54,7 @@ security:
         # vom Webserver (Caddy) für das Hibiscus-Fenster abgefragt; prüft selbst und antwortet 204/401/403
         - { path: ^/_intern/vnc-auth$, roles: PUBLIC_ACCESS }
         - { path: ^/_intern/admin-auth$, roles: PUBLIC_ACCESS }
+        - { path: ^/api/agent/, roles: ROLE_MAIL_AGENT }
         - { path: ^/2fa, roles: IS_AUTHENTICATED_2FA_IN_PROGRESS }
         - { path: ^/, roles: ROLE_USER }
 

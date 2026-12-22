@@ -6,6 +6,8 @@ namespace App\Controller;
 
 use App\Hibiscus\HibiscusReader;
 use App\Loan\LoanOverview;
+use App\Loan\BausparOverview;
+use App\Loan\LoanDetector;
 use App\Loan\LoanRepository;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\Request;
@@ -16,9 +18,9 @@ use Symfony\Component\Routing\Attribute\Route;
 final class LoanController extends AbstractController
 {
     #[Route('/kredite', name: 'app_loans', methods: ['GET'])]
-    public function index(LoanOverview $overview): Response
+    public function index(LoanOverview $overview, BausparOverview $bauspar): Response
     {
-        return $this->render('loans/index.html.twig', $overview->build());
+        return $this->render('loans/index.html.twig', $overview->build() + ['bauspar' => $bauspar->build()]);
     }
 
     #[Route('/kredite/neu', name: 'app_loan_new', methods: ['GET', 'POST'])]
@@ -33,13 +35,37 @@ final class LoanController extends AbstractController
         $accountIds = array_map(static fn (array $a) => (int) $a['id'], $accounts);
 
         // Vorbelegung aus einem erkannten Darlehenskonto
-        $values = $loan ?? ['name' => '', 'konto_id' => null, 'principal' => '', 'interest_rate' => '', 'monthly_rate' => '', 'start_date' => '', 'fixed_until' => '', 'note' => ''];
+        if (null !== $loan) {
+            // Aus der Datenbank kommt "0.950"; im Formular deutsch anzeigen, sonst liest number() den Punkt als Tausendertrenner
+            foreach (['principal' => 2, 'interest_rate' => 3, 'monthly_rate' => 2, 'planned_extra' => 2] as $key => $dec) {
+                if (null !== ($loan[$key] ?? null) && '' !== (string) $loan[$key]) {
+                    $loan[$key] = number_format((float) $loan[$key], $dec, ',', '.');
+                }
+            }
+        }
+        $values = $loan ?? ['name' => '', 'konto_id' => null, 'principal' => '', 'interest_rate' => '', 'monthly_rate' => '', 'start_date' => '', 'fixed_until' => '', 'planned_extra' => '', 'planned_extra_month' => 7, 'note' => ''];
         if (null === $loan && ctype_digit((string) $request->query->get('konto')) && \in_array((int) $request->query->get('konto'), $accountIds, true)) {
             $values['konto_id'] = (int) $request->query->get('konto');
             foreach ($accounts as $a) {
                 if ((int) $a['id'] === $values['konto_id']) {
                     $values['name'] = (string) ($a['bezeichnung'] ?: $a['name']);
                 }
+            }
+        }
+
+        // Eckdaten aus den Buchungen des Darlehenskontos erkennen
+        $detected = null;
+        if (null !== $values['konto_id'] && '' !== (string) $values['konto_id'] && $hibiscus->isAvailable()) {
+            $detected = LoanDetector::detect($hibiscus->bookingsOnAccount((int) $values['konto_id']));
+            $take = null === $loan || $request->query->getBoolean('uebernehmen');
+            $fill = ['principal' => [$detected['principal'], 2], 'monthly_rate' => [$detected['monthly_rate'], 2]];
+            foreach ($fill as $key => [$v, $dec]) {
+                if (null !== $v && ($take || '' === (string) $values[$key])) {
+                    $values[$key] = number_format($v, $dec, ',', '.');
+                }
+            }
+            if (null !== $detected['start_date'] && ($take || '' === (string) $values['start_date'])) {
+                $values['start_date'] = $detected['start_date'];
             }
         }
 
@@ -57,6 +83,8 @@ final class LoanController extends AbstractController
                 'monthly_rate' => (string) $in->get('monthly_rate'),
                 'start_date' => (string) $in->get('start_date'),
                 'fixed_until' => (string) $in->get('fixed_until'),
+                'planned_extra' => trim((string) $in->get('planned_extra')),
+                'planned_extra_month' => max(1, min(12, (int) $in->get('planned_extra_month', 7))),
                 'note' => mb_substr(trim((string) $in->get('note')), 0, 2000),
             ];
             $principal = self::number($values['principal']);
@@ -82,6 +110,10 @@ final class LoanController extends AbstractController
             if ('' !== $values['fixed_until'] && null === $fixed) {
                 $errors[] = 'Ende der Zinsbindung ist kein gültiges Datum.';
             }
+            $extra = '' === $values['planned_extra'] ? null : self::number($values['planned_extra']);
+            if ('' !== $values['planned_extra'] && (null === $extra || $extra < 0)) {
+                $errors[] = 'Geplante Sondertilgung ist kein gültiger Betrag.';
+            }
             if ([] === $errors) {
                 $loans->save($loan ? (int) $loan['id'] : null, [
                     'konto_id' => $values['konto_id'],
@@ -91,6 +123,8 @@ final class LoanController extends AbstractController
                     'monthly_rate' => number_format((float) $payment, 2, '.', ''),
                     'start_date' => $start->format('Y-m-d'),
                     'fixed_until' => $fixed?->format('Y-m-d'),
+                    'planned_extra' => null === $extra || $extra <= 0 ? null : number_format($extra, 2, '.', ''),
+                    'planned_extra_month' => $values['planned_extra_month'],
                     'note' => '' === $values['note'] ? null : $values['note'],
                 ]);
                 $this->addFlash('success', \sprintf('Kredit „%s“ gespeichert.', $values['name']));
@@ -102,6 +136,7 @@ final class LoanController extends AbstractController
         return $this->render('loans/edit.html.twig', [
             'loan' => $loan,
             'values' => $values,
+            'detected' => $detected,
             'accounts' => $accounts,
             'errors' => $errors,
         ], new Response(status: [] === $errors ? 200 : 422));

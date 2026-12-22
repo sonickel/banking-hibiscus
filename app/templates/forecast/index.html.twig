@@ -52,7 +52,7 @@
         </tbody>
     </table>
     </div>
-    <p class="muted small">„Übrige“ ist der Durchschnitt aller Ausgaben der letzten 6 Monate, die keine wiederkehrende Zahlung sind ({{ m.amount(other_monthly) }} pro Monat). Umbuchungen zwischen deinen Konten zählen nicht.</p>
+    <p class="muted small">„Übrige“ ist der Durchschnitt aller Ausgaben der letzten 6 Monate, die keine wiederkehrende Zahlung sind ({{ m.amount(other_monthly) }} pro Monat). Umbuchungen zwischen deinen Konten zählen nicht{% if one_off_loan < 0 %}, ebenso Sondertilgungen ({{ m.amount(one_off_loan) }} in diesen 6 Monaten){% endif %}. Regelmäßige Kreditraten sind feste Ausgaben.</p>
 </section>
 
 <section class="card" id="serien">

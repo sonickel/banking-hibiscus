@@ -82,23 +82,25 @@ final class CategoryRepository
     public function rules(bool $withBuiltin = true): array
     {
         return $this->connection->fetchAllAssociative(
-            'SELECT r.id, r.category_id, r.field, r.pattern, r.direction, r.priority, r.builtin, r.created_at, c.name AS category_name
+            'SELECT r.id, r.category_id, r.field, r.pattern, r.amount, r.purpose_contains, r.direction, r.priority, r.builtin, r.created_at, c.name AS category_name
                FROM category_rule r JOIN category c ON c.id = r.category_id'
             .($withBuiltin ? '' : ' WHERE r.builtin = 0').' ORDER BY r.builtin, r.priority DESC, r.created_at DESC, r.id DESC',
         );
     }
 
-    public function addRule(int $categoryId, string $field, string $pattern, int $direction = 0): int
+    public function addRule(int $categoryId, string $field, string $pattern, int $direction = 0, ?float $amount = null, ?string $purpose = null): int
     {
-        // Gleiche Regel nicht doppelt: vorhandene eigene Regel für dasselbe Feld/Muster umhängen
-        $existing = $this->connection->fetchOne('SELECT id FROM category_rule WHERE builtin = 0 AND field = ? AND pattern = ?', [$field, $pattern]);
+        $amount = null !== $amount ? number_format(abs($amount), 2, '.', '') : null;
+        $purpose = null !== $purpose && '' !== trim($purpose) ? trim($purpose) : null;
+        // Gleiche Regel nicht doppelt: vorhandene eigene Regel mit denselben Bedingungen umhängen
+        $existing = $this->connection->fetchOne('SELECT id FROM category_rule WHERE builtin = 0 AND field = ? AND pattern = ? AND amount <=> ? AND purpose_contains <=> ?', [$field, $pattern, $amount, $purpose]);
         if (false !== $existing) {
             $this->connection->update('category_rule', ['category_id' => $categoryId, 'direction' => $direction], ['id' => (int) $existing]);
 
             return (int) $existing;
         }
         $this->connection->insert('category_rule', [
-            'category_id' => $categoryId, 'field' => $field, 'pattern' => $pattern, 'direction' => $direction,
+            'category_id' => $categoryId, 'field' => $field, 'pattern' => $pattern, 'direction' => $direction, 'amount' => $amount, 'purpose_contains' => $purpose,
             'priority' => 100, 'builtin' => 0, 'created_at' => (new \DateTimeImmutable())->format('Y-m-d H:i:s'),
         ]);
 
@@ -182,15 +184,37 @@ final class CategoryRepository
         $this->connection->executeStatement(
             "INSERT INTO tx_meta (umsatz_id, category_id, source, rule_id, updated_at) VALUES (?, ?, ?, ?, ?)
              ON DUPLICATE KEY UPDATE
-                category_id = IF(source = 'manual', category_id, VALUES(category_id)),
-                rule_id = IF(source = 'manual', rule_id, VALUES(rule_id)),
-                source = IF(source = 'manual', source, VALUES(source)),
+                category_id = IF(source IN ('manual', 'receipt'), category_id, VALUES(category_id)),
+                rule_id = IF(source IN ('manual', 'receipt'), rule_id, VALUES(rule_id)),
+                source = IF(source IN ('manual', 'receipt'), source, VALUES(source)),
                 updated_at = VALUES(updated_at)",
             [$umsatzId, $categoryId, null === $categoryId ? null : 'rule', $ruleId, $now],
         );
     }
 
     /** Von Hand zuordnen; null bei Kategorie = wieder den Regeln überlassen. */
+    /**
+     * Kategorie aus den Artikeln eines Belegs. Eine von Hand gesetzte Kategorie bleibt; null nimmt sie zurück
+     * (dann gilt wieder die Regel).
+     */
+    public function setFromReceipt(int $umsatzId, ?int $categoryId): void
+    {
+        if (null === $categoryId) {
+            $this->connection->executeStatement("UPDATE tx_meta SET source = NULL, category_id = NULL WHERE umsatz_id = ? AND source = 'receipt'", [$umsatzId]);
+
+            return;
+        }
+        $this->connection->executeStatement(
+            "INSERT INTO tx_meta (umsatz_id, category_id, source, rule_id, updated_at) VALUES (?, ?, 'receipt', NULL, NOW())
+             ON DUPLICATE KEY UPDATE
+                category_id = IF(source = 'manual', category_id, VALUES(category_id)),
+                rule_id = IF(source = 'manual', rule_id, NULL),
+                source = IF(source = 'manual', source, 'receipt'),
+                updated_at = VALUES(updated_at)",
+            [$umsatzId, $categoryId],
+        );
+    }
+
     public function setManual(int $umsatzId, ?int $categoryId, ?string $note): void
     {
         $now = (new \DateTimeImmutable())->format('Y-m-d H:i:s');
@@ -224,6 +248,6 @@ final class CategoryRepository
     /** Ändert sich, sobald Regeln hinzukommen, wegfallen oder umgehängt werden. */
     public function rulesFingerprint(): string
     {
-        return (string) json_encode($this->connection->fetchNumeric('SELECT COUNT(*), COALESCE(MAX(id), 0), COALESCE(SUM(category_id * 7 + direction + CHAR_LENGTH(pattern)), 0) FROM category_rule'));
+        return (string) json_encode($this->connection->fetchNumeric('SELECT COUNT(*), COALESCE(MAX(id), 0), COALESCE(SUM(category_id * 7 + direction + CHAR_LENGTH(pattern) + COALESCE(amount, 0) * 13 + COALESCE(CHAR_LENGTH(purpose_contains), 0) * 3), 0) FROM category_rule'));
     }
 }

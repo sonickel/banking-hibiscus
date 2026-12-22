@@ -1,5 +1,7 @@
 # yaml-language-server: $schema=../vendor/symfony/dependency-injection/Loader/schema/services.schema.json
 parameters:
+    # Abmeldung nach so vielen Sekunden ohne Anfrage
+    app.session_idle_seconds: 3600
 
 services:
     _defaults:
@@ -8,6 +10,7 @@ services:
         bind:
             $bankModeDir: '%env(resolve:BANKMODE_DIR)%'
             $bankModeStateFile: '%env(resolve:BANKMODE_STATE_FILE)%'
+            $receiptDir: '%env(resolve:RECEIPT_DIR)%'
 
     App\:
         resource: '../src/'

@@ -81,8 +81,15 @@ final class LoanOverview
             $next = $start->modify('+1 month');
         }
 
-        $projection = LoanCalculator::schedule($balance, $rate, $payment, $next);
-        $years = LoanCalculator::byYear($projection);
+        $plannedExtra = (float) ($loan['planned_extra'] ?? 0);
+        $extraMonth = (int) ($loan['planned_extra_month'] ?? 7);
+        $thisYear = (int) $today->format('Y');
+        $doneThisYear = [] !== array_filter($extras, static fn (array $e) => (int) substr($e['datum'], 0, 4) === $thisYear);
+        $withoutExtra = LoanCalculator::schedule($balance, $rate, $payment, $next);
+        $projection = $plannedExtra > 0
+            ? LoanCalculator::schedule($balance, $rate, $payment, $next, $plannedExtra, $extraMonth, $doneThisYear ? $thisYear : null)
+            : $withoutExtra;
+        $years = self::fullPlan($principal, $rate, $payment, $start, $extras, $projection, $today, $fixedUntil);
 
         $saved = null;
         if ($fromBank && $planned - $balance > 1) {
@@ -115,9 +122,75 @@ final class LoanOverview
             'paid_12m' => $paid12,
             'has_bookings' => [] !== $credits,
             'saved' => $saved,
+            'planned_extra' => $plannedExtra > 0 ? [
+                'amount' => $plannedExtra,
+                'month' => $extraMonth,
+                'skip_this_year' => $doneThisYear,
+                'payoff_without' => $withoutExtra['payoff'],
+                'endless_without' => $withoutExtra['endless'],
+                'interest_saved' => round($withoutExtra['interest_total'] - $projection['interest_total'], 2),
+                'balance_at_fixed_without' => null !== $fixedUntil && $fixedUntil > $today ? LoanCalculator::balanceAt($withoutExtra, $fixedUntil, $balance) : null,
+            ] : null,
             'years' => $years,
-            'chart' => self::chart($balance, $years, $today, $fixedUntil, $projection['payoff']),
+            'chart' => self::chart($balance, array_values(array_filter($years, static fn (array $y) => 'past' !== $y['state'])), $today, $fixedUntil, $projection['payoff']),
         ];
+    }
+
+    /**
+     * Tilgungsplan ab Beginn: vergangene Monate nachgerechnet (mit Sondertilgungen aus den Buchungen),
+     * ab der nächsten Rate die Prognose ab der echten Restschuld. Das laufende Jahr zeigt, was noch kommt.
+     *
+     * @param list<array{datum: string, betrag: float}> $extras
+     *
+     * @return list<array{year: int, interest: float, principal: float, balance: float, state: string, open_interest: float, open_principal: float, open_count: int}>
+     */
+    private static function fullPlan(float $principal, float $rate, float $payment, \DateTimeImmutable $start, array $extras, array $projection, \DateTimeImmutable $today, ?\DateTimeImmutable $fixedUntil = null): array
+    {
+        $rows = [];
+        $bal = round($principal, 2);
+        $date = $start->modify('+1 month');
+        for ($i = 0; $date <= $today && $bal > 0.004 && $i < 1200; ++$i) {
+            $interest = round($bal * $rate / 1200, 2);
+            $tilg = min(round($payment - $interest, 2), $bal);
+            foreach ($extras as $e) {
+                if (substr($e['datum'], 0, 7) === $date->format('Y-m')) {
+                    $tilg = min($bal, $tilg + $e['betrag']);
+                }
+            }
+            $bal = round($bal - $tilg, 2);
+            $rows[] = ['date' => $date, 'interest' => $interest, 'principal' => $tilg, 'balance' => $bal, 'future' => false];
+            $date = $date->modify('+1 month');
+        }
+        foreach ($projection['rows'] as $r) {
+            // Plan endet mit der Zinsbindung: danach gilt ein neuer Vertrag (Anschlussfinanzierung)
+            if (null !== $fixedUntil && $r['date'] > $fixedUntil) {
+                break;
+            }
+            $rows[] = $r + ['future' => true];
+        }
+        $thisYear = (int) $today->format('Y');
+        $years = [];
+        foreach ($rows as $r) {
+            $y = (int) $r['date']->format('Y');
+            $years[$y] ??= ['year' => $y, 'interest' => 0.0, 'principal' => 0.0, 'balance' => 0.0,
+                'state' => $y < $thisYear ? 'past' : ($y === $thisYear ? 'current' : 'future'),
+                'open_interest' => 0.0, 'open_principal' => 0.0, 'open_count' => 0, 'end' => false];
+            $years[$y]['interest'] = round($years[$y]['interest'] + $r['interest'], 2);
+            $years[$y]['principal'] = round($years[$y]['principal'] + $r['principal'], 2);
+            $years[$y]['balance'] = $r['balance'];
+            if ($r['future'] && $y === $thisYear) {
+                $years[$y]['open_interest'] = round($years[$y]['open_interest'] + $r['interest'], 2);
+                $years[$y]['open_principal'] = round($years[$y]['open_principal'] + $r['principal'], 2);
+                ++$years[$y]['open_count'];
+            }
+        }
+
+        $years = array_values($years);
+        if (null !== $fixedUntil && [] !== $years && $years[\count($years) - 1]['balance'] > 0.004) {
+            $years[\count($years) - 1]['end'] = true;
+        }
+
+        return $years;
     }
 
     /**

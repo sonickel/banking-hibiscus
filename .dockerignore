@@ -8,3 +8,4 @@ app/.phpunit.cache
 app/.env.local
 app/.env.*.local
 docker/hibiscus/*.part
+mail-agent

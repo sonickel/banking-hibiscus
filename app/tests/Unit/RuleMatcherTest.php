@@ -42,4 +42,21 @@ final class RuleMatcherTest extends TestCase
         self::assertSame(DefaultCategories::TRANSFER, $m->match(['empfaenger_konto' => 'de89 3704 0044 0532 0130 00', 'betrag' => -500])['category_id']);
         self::assertSame(DefaultCategories::LOAN_RATE, $m->match(['empfaenger_konto' => 'DE11500105175407324931', 'betrag' => -650])['category_id']);
     }
+
+    public function testCombinedConditionsAmountAndPurpose(): void
+    {
+        $iban = 'DE02120300000000202051';
+        $rules = [
+            ['id' => 1, 'category_id' => 901, 'field' => 'iban', 'pattern' => $iban, 'amount' => null, 'purpose_contains' => null, 'direction' => -1, 'priority' => 100],
+            ['id' => 2, 'category_id' => 702, 'field' => 'iban', 'pattern' => $iban, 'amount' => '12.90', 'purpose_contains' => null, 'direction' => -1, 'priority' => 100],
+            ['id' => 3, 'category_id' => 801, 'field' => 'any', 'pattern' => '', 'amount' => null, 'purpose_contains' => 'Jahresbeitrag', 'direction' => 0, 'priority' => 100],
+        ];
+        $m = new RuleMatcher($rules);
+        // Gleiches Konto: genauer Betrag gewinnt vor der allgemeinen IBAN-Regel
+        self::assertSame(702, $m->match(['empfaenger_konto' => $iban, 'betrag' => -12.9])['category_id']);
+        self::assertSame(901, $m->match(['empfaenger_konto' => $iban, 'betrag' => -30])['category_id']);
+        // Nur Zweck als Bedingung
+        self::assertSame(801, $m->match(['empfaenger_name' => 'Verein', 'zweck' => 'JAHRESBEITRAG 2027', 'betrag' => -60])['category_id']);
+        self::assertNull($m->match(['empfaenger_name' => 'Verein', 'zweck' => 'Spende', 'betrag' => -60]));
+    }
 }

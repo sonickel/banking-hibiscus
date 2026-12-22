@@ -69,6 +69,7 @@ lässt sich das Hibiscus-Wallet nicht öffnen, ohne das Backup-Passwort kein Bac
 | Einstellung in `.env` | Inhalt |
 | --- | --- |
 | `DATA_DIR` | Live-Daten: MariaDB, Hibiscus-Arbeitsverzeichnis, interne Schlüssel. Standard: Docker-Volume `banking-data`. **Nicht** in einen Sync-Ordner legen. |
+| `DATA_DIR/receipts` | PDF-Rechnungen aus dem Mail-Dienst (im Backup enthalten). |
 | `BACKUP_DIR` | tägliches Backup `banking-JJJJMMTT-HHMMSS.tar.gpg` (AES-256), die letzten 14 bleiben. Sicher für OpenCloud: die Datei entsteht als `.part` und wird erst fertig umbenannt. |
 
 Backup sofort erstellen: `docker compose exec banking backup now`
@@ -135,6 +136,13 @@ composer install
 # MariaDB mit Schemas app, app_test, hibiscus und Benutzern app / app_ro (siehe docker/bin/entrypoint)
 php bin/phpunit
 ```
+
+## Belege aus Mails
+
+Der Mail-Dienst in [`mail-agent/`](mail-agent/README.md) läuft auf dem PC neben Thunderbird. Er sucht zu
+Buchungen ohne Beleg die passende Mail, wertet sie mit festen Regeln und lokal mit Ollama aus und schickt nur
+das Ergebnis an die App (`/api/agent/*`, eigener Schlüssel, nur Belege anlegen). Die App zeigt die Belege im
+Detailbereich der Umsätze und unter **Belege**; die Umsatzsuche findet auch Artikel und Bestellnummern.
 
 ## Offen / nächste Schritte
 
