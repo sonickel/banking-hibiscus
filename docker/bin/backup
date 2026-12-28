@@ -58,6 +58,8 @@ if [ "${1:-}" = "now" ]; then run_backup; exit $?; fi
 if [ ! -d "$TARGET" ] || [ ! -s "$PASS" ]; then
   echo "[backup] abgeschaltet (kein /backup oder kein Backup-Passwort)"; exec sleep infinity
 fi
+# Direkt nach dem Start braucht die Datenbank einen Moment.
+for i in $(seq 1 60); do mariadb-admin --socket=/run/mysqld/mysqld.sock ping >/dev/null 2>&1 && break; sleep 2; done
 last=""
 while true; do
   today=$(date +%F)
