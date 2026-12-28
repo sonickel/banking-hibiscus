@@ -74,7 +74,14 @@ lässt sich das Hibiscus-Wallet nicht öffnen, ohne das Backup-Passwort kein Bac
 
 Backup sofort erstellen: `docker compose exec banking backup now`
 
-Backup entschlüsseln: `gpg -d banking-....tar.gpg | tar -x` (fragt nach dem Backup-Passwort).
+Das Backup enthält alles außer den beiden Passwörtern aus `secrets/`: Datenbank, Hibiscus-Arbeitsverzeichnis,
+PDF-Rechnungen und die internen Schlüssel. Backups vor Dezember 2026 (Umzug auf den Pi) enthalten die internen Schlüssel
+nicht, danach muss die Zwei-Faktor-Anmeldung neu eingerichtet werden.
+
+Einspielen in eine leere Installation: `docker compose run --rm banking restore banking-....tar.gpg`. Danach wird jeder
+Datensatz mit dem Backup verglichen. Vorhandene Daten werden nie überschrieben.
+
+Nur entschlüsseln: `gpg -d banking-....tar.gpg | tar -x` (fragt nach dem Backup-Passwort).
 
 ### Nützliche Befehle
 
@@ -115,18 +122,22 @@ docker compose exec banking supervisorctl status
   `DATA_DIR/secrets`.
 - Das Hibiscus-Fenster (`/vnc/*`) prüft Caddy bei jeder Anfrage über die App: angemeldet,
   Zwei-Faktor erledigt, und Hibiscus gerade im Fenster-Modus. Sonst 401/403.
-- Sitzungscookie `HttpOnly`, `SameSite=Strict`, Ablauf nach 30 Minuten ohne Aktivität.
+- Sitzungscookie `HttpOnly`, `SameSite=Strict`, Abmeldung nach 60 Minuten ohne Aktivität.
 - Content-Security-Policy ohne Inline-Skripte, keine externen Quellen.
 - Der Service Worker speichert nur Design-Dateien, nie Seiten mit Bankdaten.
 - Die Bank-PIN sieht die Web-App nie. Sie liegt im Hibiscus-Wallet, verschlüsselt mit dem
   Master-Passwort aus `secrets/jameica_master`.
 - Datenbank-Passwörter und App-Schlüssel erzeugt der Container beim ersten Start selbst.
 
-### Zugriff aus dem Netz (später, Proxmox)
+### Zugriff aus dem Netz
 
-Für den Zugriff von anderen Geräten `BIND_ADDRESS` nicht einfach auf `0.0.0.0` setzen, sondern
-HTTPS davorschalten (z. B. Tailscale/WireGuard oder einen Reverse Proxy mit Zertifikat). Eine
-installierbare Web-App braucht außerhalb von `localhost` ohnehin HTTPS.
+Nur hinter einem Reverse Proxy mit HTTPS. Schritt für Schritt: [Umzug auf den Raspberry Pi](docs/umzug-raspberry-pi.md).
+
+- `TRUSTED_PROXY` in der `.env` ist die IP-Adresse des Proxys. Ist sie gesetzt, lehnt die App Anfragen von allen
+  anderen Adressen ab und übernimmt nur von ihm die Angaben zu Browser-Adresse und HTTPS.
+- `OIDC_ISSUER`, `OIDC_CLIENT_ID` und `OIDC_CLIENT_SECRET` schalten die Anmeldung mit Passkey über Pocket ID ein.
+  Zugelassen ist nur das Pocket-ID-Konto, das du nach dem Login unter **Anmeldung** selbst verknüpft hast.
+  Nach dem Passkey wird kein Zwei-Faktor-Code verlangt, nach dem Passwort immer.
 
 ## Entwicklung
 

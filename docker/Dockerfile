@@ -9,7 +9,7 @@
 FROM debian:trixie-slim AS composer
 RUN apt-get update \
  && apt-get install -y --no-install-recommends ca-certificates git unzip \
-      php8.4-cli php8.4-xml php8.4-mbstring php8.4-intl php8.4-mysql php8.4-zip composer \
+      php8.4-cli php8.4-xml php8.4-mbstring php8.4-intl php8.4-mysql php8.4-zip php8.4-curl composer \
  && rm -rf /var/lib/apt/lists/*
 ENV COMPOSER_ALLOW_SUPERUSER=1
 WORKDIR /app
@@ -41,7 +41,7 @@ RUN apt-get update \
  && apt-get install -y --no-install-recommends \
       ca-certificates tini supervisor unzip tzdata gnupg procps \
       mariadb-server mariadb-client \
-      php8.4-fpm php8.4-cli php8.4-mysql php8.4-intl php8.4-xml php8.4-mbstring php8.4-opcache \
+      php8.4-fpm php8.4-cli php8.4-mysql php8.4-intl php8.4-xml php8.4-mbstring php8.4-opcache php8.4-curl \
       caddy \
       openjdk-21-jre-headless libgtk-3-0t64 libxtst6 fonts-dejavu-core \
       xvfb x11vnc openbox novnc python3-websockify \
