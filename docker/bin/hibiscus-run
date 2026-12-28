@@ -37,21 +37,33 @@ for id in $(grep -oE '^sync\.konto\.[0-9]+\.' "$P" 2>/dev/null | cut -d. -f3 | s
   done
 done
 
+# Raspberry Pi (ARM): Jameica hat dafür ein eigenes Startprogramm. Fehlt es in der ZIP, genügt für den
+# Server-Betrieb auch das andere: Beide sind reines Java, nur die Fenster-Bibliothek (SWT) ist verschieden.
+JAR=jameica-linux64.jar
+if [ "$(uname -m)" = "aarch64" ] && [ -f "$H/jameica-linuxarm64.jar" ]; then
+  JAR=jameica-linuxarm64.jar
+  JAVA_OPTS+=(-Djava.library.path=lib/swt/linux-arm64)
+fi
+
 case "$MODE" in
   server)
     cd "$H"
     # stdin leer: Fragt hbci4java im Server doch einmal auf der Konsole nach (z. B. Passwort einer
     # Bankzugangs-Datei, die nicht der Server selbst angelegt hat), bricht der Vorgang mit Fehler ab,
     # statt den ganzen Server beim Start für immer anzuhalten.
-    exec java "${JAVA_OPTS[@]}" -jar jameica-linux64.jar -d -n "${ARGS[@]}" </dev/null
+    exec java "${JAVA_OPTS[@]}" -jar "$JAR" -d -n "${ARGS[@]}" </dev/null
     ;;
   gui)
     # Nur das Plugin "hibiscus", ohne Payment Server (siehe Dockerfile, /opt/hibiscus-gui).
+    if [ "$(uname -m)" = "aarch64" ] && [ "$JAR" = jameica-linux64.jar ]; then
+      echo "[hibiscus-run] Das Hibiscus-Fenster gibt es in dieser Hibiscus-Version nicht für ARM. Bankzugänge bitte über die Hibiscus-Verwaltung bearbeiten." >&2
+      exit 1
+    fi
     cd /opt/hibiscus-gui
     export DISPLAY="${DISPLAY:-:1}"
     for i in $(seq 1 30); do [ -S /tmp/.X11-unix/X1 ] && break; sleep 0.5; done
     export GDK_BACKEND=x11 SWT_GTK3=1 NO_AT_BRIDGE=1
-    exec java "${JAVA_OPTS[@]}" -jar jameica-linux64.jar "${ARGS[@]}"
+    exec java "${JAVA_OPTS[@]}" -jar "$JAR" "${ARGS[@]}"
     ;;
   *) echo "unbekannter Modus: $MODE" >&2; exit 2 ;;
 esac

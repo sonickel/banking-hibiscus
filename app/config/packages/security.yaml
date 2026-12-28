@@ -8,21 +8,49 @@ security:
             entity:
                 class: App\Entity\User
                 property: username
+        # Anmeldung über Pocket ID: findet den Benutzer über die verknüpfte Pocket-ID-Kennung
+        pocket_id:
+            id: App\Security\PocketIdUserProvider
+        # Der Mail-Dienst hat kein Benutzerkonto; der Authenticator legt ihn pro Anfrage an.
+        mail_agent:
+            memory:
+                users: {}
 
     firewalls:
         dev:
             pattern: ^/(_profiler(/|$)|(_wdt|assets|build)/)
             security: false
+        # Schnittstelle für den Mail-Dienst auf dem PC: nur mit Schlüssel, ohne Sitzung und Cookies
+        mail_agent:
+            pattern: ^/api/agent/
+            stateless: true
+            provider: mail_agent
+            custom_authenticators: [App\Security\AgentTokenAuthenticator]
+            entry_point: App\Security\AgentTokenAuthenticator
         main:
             lazy: true
             provider: app_user
             user_checker_on_refresh: true
+            entry_point: form_login
             form_login:
                 login_path: app_login
                 check_path: app_login
                 enable_csrf: true
                 default_target_path: app_dashboard
                 always_use_default_target_path: false
+            # Passkey über Pocket ID (OIDC mit PKCE). Nur aktiv, wenn OIDC_ISSUER und OIDC_CLIENT_ID gesetzt
+            # sind (App\Security\PocketId). Das Passwort bleibt als Notzugang.
+            oidc_login:
+                provider: pocket_id
+                provider_uri: '%env(OIDC_ISSUER)%'
+                client_id: '%env(OIDC_CLIENT_ID)%'
+                client_authentication:
+                    client_secret_basic: '%env(OIDC_CLIENT_SECRET)%'
+                scope: ['openid', 'profile']
+                id_token_signature:
+                    algorithms: ['RS256', 'ES256']
+                default_target_path: app_dashboard
+                failure_path: app_login
             # höchstens 5 falsche Passwörter in 15 Minuten (je Benutzername und IP)
             login_throttling:
                 max_attempts: 5
@@ -30,7 +58,9 @@ security:
             logout:
                 path: app_logout
                 target: app_login
-                clear_site_data: ['cache', 'cookies', 'storage']
+                # Ohne 'cookies': Der Browser löscht damit die Cookies der ganzen Domain, hinter dem Proxy
+                # also auch die Anmeldungen aller anderen Dienste unter derselben Domain (z. B. Pocket ID).
+                clear_site_data: ['cache', 'storage']
             two_factor:
                 auth_form_path: 2fa_login
                 check_path: 2fa_login_check
@@ -40,9 +70,11 @@ security:
     access_control:
         - { path: ^/login$, roles: PUBLIC_ACCESS }
         - { path: ^/logout$, roles: PUBLIC_ACCESS }
+        - { path: ^/oidc/(start|callback)$, roles: PUBLIC_ACCESS }
         # vom Webserver (Caddy) für das Hibiscus-Fenster abgefragt; prüft selbst und antwortet 204/401/403
         - { path: ^/_intern/vnc-auth$, roles: PUBLIC_ACCESS }
         - { path: ^/_intern/admin-auth$, roles: PUBLIC_ACCESS }
+        - { path: ^/api/agent/, roles: ROLE_MAIL_AGENT }
         - { path: ^/2fa, roles: IS_AUTHENTICATED_2FA_IN_PROGRESS }
         - { path: ^/, roles: ROLE_USER }
 

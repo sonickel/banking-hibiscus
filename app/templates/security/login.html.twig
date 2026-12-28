@@ -9,27 +9,39 @@
     <h1>Anmelden</h1>
     <p class="muted">Deine Konten, nur lesend.</p>
 
+    {% for message in app.flashes('info') %}
+        <div class="flash flash-info" role="status">{{ message }}</div>
+    {% endfor %}
     {% if error %}
         <div class="flash flash-error" role="alert">
             {% if error.messageKey starts with 'Too many' %}
                 Zu viele Versuche. Bitte in ein paar Minuten erneut versuchen.
+            {% elseif error.messageKey starts with 'Pocket ID' %}
+                {{ error.messageKey }}
+            {% elseif error.messageKey == 'An authentication exception occurred.' %}
+                Die Anmeldung über Pocket ID hat nicht geklappt. Bitte erneut versuchen.
             {% else %}
                 Benutzername oder Passwort ist falsch.
             {% endif %}
         </div>
     {% endif %}
 
+    {% if passkey_enabled %}
+        <a class="btn btn-primary btn-block auth-passkey" href="{{ path('_oidc_login_start_main') }}">{{ ui.icon('key') }} Mit Passkey anmelden</a>
+        <p class="auth-or"><span>oder mit Passwort</span></p>
+    {% endif %}
+
     <form method="post" action="{{ path('app_login') }}" class="stack">
         <label class="field">
             <span>Benutzername</span>
-            <input type="text" name="_username" value="{{ last_username }}" autocomplete="username" required autofocus>
+            <input type="text" name="_username" value="{{ last_username }}" autocomplete="username" required{{ passkey_enabled ? '' : ' autofocus' }}>
         </label>
         <label class="field">
             <span>Passwort</span>
             <input type="password" name="_password" autocomplete="current-password" required>
         </label>
         <input type="hidden" name="_csrf_token" value="{{ csrf_token('authenticate') }}">
-        <button class="btn btn-primary btn-block" type="submit">Weiter</button>
+        <button class="btn {{ passkey_enabled ? 'btn-ghost' : 'btn-primary' }} btn-block" type="submit">Weiter</button>
     </form>
 </main>
 {% endblock %}

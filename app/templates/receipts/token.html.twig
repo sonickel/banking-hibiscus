@@ -1,0 +1,11 @@
+{% extends 'layout.html.twig' %}
+{% block title %}Schlüssel für den Mail-Dienst{% endblock %}
+{% block heading %}Schlüssel für den Mail-Dienst{% endblock %}
+{% block content %}
+<section class="card token-card">
+    <p>Der Schlüssel „{{ name }}“ ist angelegt. Er wird <strong>nur jetzt</strong> angezeigt. Trag ihn auf deinem PC in <code>mail-agent/.env.local</code> ein:</p>
+    <pre class="token-box">AGENT_TOKEN={{ token }}</pre>
+    <p class="muted small">Geht er verloren, widerrufe ihn und erzeuge einen neuen.</p>
+    <a class="btn btn-ghost btn-sm" href="{{ path('app_receipts') }}">Zurück zu den Belegen</a>
+</section>
+{% endblock %}

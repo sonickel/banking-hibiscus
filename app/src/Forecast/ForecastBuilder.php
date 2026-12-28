@@ -44,6 +44,7 @@ final class ForecastBuilder
         $allCats = $this->categories->all();
         $own = $this->hibiscus->ownIbans();
         $ownTransfer = array_flip(array_map([RuleMatcher::class, 'normalizeIban'], $own['transfer']));
+        $ownLoan = array_flip(array_map([RuleMatcher::class, 'normalizeIban'], $own['loan']));
 
         // Umbuchungen zwischen eigenen Konten zählen nicht
         $tx = [];
@@ -80,9 +81,15 @@ final class ForecastBuilder
         }
         $from = $today->modify('first day of this month')->modify('-'.self::OTHER_MONTHS.' months')->format('Y-m-d');
         $to = $today->modify('first day of this month')->format('Y-m-d');
+        // Einmalige Zahlungen auf die eigenen Darlehen (Sondertilgungen) wiederholen sich nicht und zählen nicht in den Durchschnitt
         $other = 0.0;
+        $oneOff = 0.0;
         foreach ($tx as $t) {
             if ($t['betrag'] < 0 && !isset($inSeries[$t['id']]) && $t['datum'] >= $from && $t['datum'] < $to) {
+                if (1102 === $t['category_id'] || isset($ownLoan[RuleMatcher::normalizeIban((string) $t['empfaenger_konto'])])) {
+                    $oneOff += $t['betrag'];
+                    continue;
+                }
                 $other += $t['betrag'];
             }
         }
@@ -133,6 +140,7 @@ final class ForecastBuilder
             'series' => $series,
             'planned' => $planned,
             'other_monthly' => $otherMonthly,
+            'one_off_loan' => round($oneOff, 2),
             'fixed_monthly' => $fixedMonthly,
             'income_monthly' => $incomeMonthly,
             'abos' => $abos,

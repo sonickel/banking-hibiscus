@@ -47,7 +47,9 @@
                 <select class="input" name="field" aria-label="Feld">
                     {% for key, label in fields %}<option value="{{ key }}">{{ label }}</option>{% endfor %}
                 </select>
-                <input class="input" name="pattern" maxlength="200" required placeholder="z. B. Stadtwerke" aria-label="Suchbegriff">
+                <input class="input" name="pattern" maxlength="200" placeholder="z. B. Stadtwerke oder IBAN (optional)" aria-label="Suchbegriff">
+                <input class="input" name="amount" inputmode="decimal" placeholder="Betrag genau, z. B. 12,90 (optional)" aria-label="Betrag genau">
+                <input class="input" name="purpose" maxlength="200" placeholder="Verwendungszweck enthält … (optional)" aria-label="Verwendungszweck enthält">
                 <select class="input" name="direction" aria-label="Richtung">
                     <option value="0">Ein- und Ausgänge</option>
                     <option value="-1">nur Ausgänge</option>
@@ -70,7 +72,11 @@
                     <tbody>
                     {% for r in own_rules %}
                         <tr>
-                            <td>{{ fields[r.field] ?? r.field }} <strong class="{{ r.field == 'iban' ? 'mono' }}">{{ r.pattern }}</strong>{% if r.direction != 0 %} <span class="muted">({{ r.direction < 0 ? 'Ausgänge' : 'Eingänge' }})</span>{% endif %}</td>
+                            <td>{% set parts = [] %}
+                                {%- if r.pattern %}{{ fields[r.field] ?? r.field }} <strong class="{{ r.field == 'iban' ? 'mono' }}">{{ r.pattern }}</strong>{% endif -%}
+                                {%- if r.amount is not null %}{{ r.pattern ? ' · ' }}Betrag <strong>{{ r.amount|number_format(2, ',', '.') }} €</strong>{% endif -%}
+                                {%- if r.purpose_contains %}{{ r.pattern or r.amount is not null ? ' · ' }}Zweck enthält <strong>{{ r.purpose_contains }}</strong>{% endif -%}
+                                {% if r.direction != 0 %} <span class="muted">({{ r.direction < 0 ? 'Ausgänge' : 'Eingänge' }})</span>{% endif %}</td>
                             <td>→ {{ cat.chip(categories, r.category_id) }}</td>
                             <td class="col-action">
                                 <form method="post" action="{{ path('app_rule_delete', {id: r.id}) }}">

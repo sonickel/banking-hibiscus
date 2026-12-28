@@ -32,6 +32,31 @@
     </section>
 {% endif %}
 
+{% if changes and (changes.accounts is not empty or changes.new is not empty) %}
+<section class="card changes-card">
+    <header class="card-head"><h2>Seit dem Abruf am {{ changes.at|date('d.m.Y, H:i') }} Uhr</h2>
+        <span class="muted">{{ changes.new|length }} neue Buchung{{ changes.new|length == 1 ? '' : 'en' }}{% if changes.new is not empty %} · {{ m.amount(changes.income, 'EUR', true) }} · {{ m.amount(changes.expense) }}{% endif %}</span>
+    </header>
+    {% if changes.accounts is not empty %}
+        <ul class="change-list">
+            {% for c in changes.accounts %}
+                <li><span>{{ c.account.bezeichnung ?: c.account.name }}</span><span class="muted small">{{ m.amount(c.before, c.account.waehrung) }} → {{ m.amount(c.after, c.account.waehrung) }}</span>{{ m.amount(c.delta, c.account.waehrung, true) }}</li>
+            {% endfor %}
+        </ul>
+    {% endif %}
+    {% if changes.new is not empty %}
+        <details class="change-new">
+            <summary>Neue Buchungen anzeigen</summary>
+            <ul class="change-list">
+                {% for t in changes.new|slice(0, 30) %}
+                    <li><a href="{{ path('app_transaction_detail', {id: t.id}) }}">{{ t.datum|date('d.m.') }} · {{ t.empfaenger_name ?: t.art }}</a><span class="muted small">{{ t.konto_bezeichnung ?: t.konto_name }}</span>{{ m.amount(t.betrag, t.waehrung, true) }}</li>
+                {% endfor %}
+            </ul>
+        </details>
+    {% endif %}
+</section>
+{% endif %}
+
 <section class="kpis">
     <div class="kpi kpi-hero">
         <span class="kpi-label">Gesamtsaldo</span>
@@ -99,9 +124,9 @@
     {% endif %}
 </section>
 
-{% if loans.loans is not empty or loans.unlinked is not empty %}
+{% if loans.loans is not empty or loans.unlinked is not empty or bauspar is not empty %}
 <section class="card">
-    <header class="card-head"><h2>Kredite</h2><a class="link" href="{{ path('app_loans') }}">Details</a></header>
+    <header class="card-head"><h2>Kredite & Bausparen</h2><a class="link" href="{{ path('app_loans') }}">Details</a></header>
     <ul class="accounts">
         {% for l in loans.loans %}
             <li class="account">
@@ -113,6 +138,20 @@
                     <div class="account-side">
                         {{ m.amount(-l.balance) }}
                         <span class="sync">Rate {{ m.amount(l.loan.monthly_rate) }}</span>
+                    </div>
+                </a>
+            </li>
+        {% endfor %}
+        {% for b in bauspar %}
+            <li class="account">
+                <a href="{{ path('app_loans') }}">
+                    <div class="account-main">
+                        <span class="account-name">{{ b.contract.name }}</span>
+                        <span class="muted small">{{ b.pct|number_format(1, ',') }} % von {{ m.amount(b.contract.target_sum) }} angespart</span>
+                    </div>
+                    <div class="account-side">
+                        {{ m.amount(b.balance) }}
+                        {% if b.rate %}<span class="sync">Rate {{ m.amount(b.rate) }}</span>{% endif %}
                     </div>
                 </a>
             </li>

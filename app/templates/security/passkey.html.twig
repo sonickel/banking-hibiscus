@@ -1,0 +1,23 @@
+{% extends 'layout.html.twig' %}
+{% import '_icons.html.twig' as ui %}
+{% block title %}Anmeldung{% endblock %}
+{% block heading %}Anmeldung{% endblock %}
+
+{% block content %}
+<section class="card stack">
+    <h2>Passkey über Pocket ID</h2>
+    {% if not enabled %}
+        <p class="muted">Pocket ID ist auf diesem Server noch nicht eingerichtet. Du meldest dich mit Passwort und Code an.</p>
+    {% elseif linked %}
+        <p>Dein Konto ist mit Pocket ID verknüpft. Du kannst dich mit deinem Passkey anmelden, ohne Passwort und ohne Code.</p>
+        <form method="post" action="{{ path('app_passkey_unlink') }}">
+            <input type="hidden" name="_csrf_token" value="{{ csrf_token('passkey_unlink') }}">
+            <button class="btn btn-ghost" type="submit">Verknüpfung trennen</button>
+        </form>
+    {% else %}
+        <p>Verknüpfe dein Konto einmal mit Pocket ID. Danach reicht zum Anmelden dein Passkey.</p>
+        <p><a class="btn btn-primary" href="{{ path('app_passkey_link', {token: csrf_token('passkey_link')}) }}">Mit Pocket ID verknüpfen</a></p>
+    {% endif %}
+    <p class="muted">Passwort und Zwei-Faktor-Code bleiben als Notzugang, falls Pocket ID ausfällt.</p>
+</section>
+{% endblock %}

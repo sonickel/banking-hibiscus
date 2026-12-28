@@ -3,6 +3,8 @@ scheb_two_factor:
     security_tokens:
         - Symfony\Component\Security\Core\Authentication\Token\UsernamePasswordToken
         - Symfony\Component\Security\Http\Authenticator\Token\PostAuthenticationToken
+    # Kein TOTP-Code nach einer Anmeldung mit Passkey über Pocket ID
+    two_factor_condition: App\Security\PasskeyTwoFactorCondition
     totp:
         enabled: true
         issuer: 'Banking'

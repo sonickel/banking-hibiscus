@@ -30,7 +30,7 @@ final class LoanRepository
         return $this->connection->fetchAssociative('SELECT * FROM loan WHERE id = ?', [$id]) ?: null;
     }
 
-    /** @param array{konto_id: ?int, name: string, principal: string, interest_rate: string, monthly_rate: string, start_date: string, fixed_until: ?string, note: ?string} $data */
+    /** @param array{konto_id: ?int, name: string, principal: string, interest_rate: string, monthly_rate: string, start_date: string, fixed_until: ?string, planned_extra: ?string, planned_extra_month: int, note: ?string} $data */
     public function save(?int $id, array $data): int
     {
         if (null !== $data['konto_id']) {

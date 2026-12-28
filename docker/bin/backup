@@ -1,5 +1,6 @@
 #!/bin/bash
-# Tägliches, verschlüsseltes Backup (MariaDB-Dump + Jameica-Verzeichnis mit Wallet) nach /backup.
+# Tägliches, verschlüsseltes Backup (MariaDB-Dump, Jameica-Verzeichnis mit Wallet, PDFs, interne Schlüssel) nach /backup.
+# Aufruf von Hand: "backup now" (im Betrieb) oder "backup umzug" (hält die App vorher an).
 # Die Datei wird erst unter .part geschrieben und dann umbenannt, damit OpenCloud nie halbe Dateien synchronisiert.
 set -uo pipefail
 TARGET=/backup
@@ -9,15 +10,25 @@ KEEP="${BACKUP_KEEP:-14}"
 OWNER="${BACKUP_UID:-1000}:${BACKUP_GID:-1000}"
 export GNUPGHOME="$(mktemp -d)"
 
+# Eine Zeile je Datensatz, feste Reihenfolge: So kann "restore" nach dem Einspielen Zeile für Zeile vergleichen.
+. /usr/local/bin/backup-common
+
 run_backup() {
-  local ts out tmp
+  local ts out tmp d="${DATA_DIR:-/data}" part
   ts=$(date +%Y%m%d-%H%M%S)
   out="$TARGET/banking-$ts.tar.gpg"
   tmp=$(mktemp -d)
   trap 'rm -rf "$tmp"' RETURN
-  mariadb-dump --socket=/run/mysqld/mysqld.sock --single-transaction --routines \
-    --databases hibiscus app >"$tmp/db.sql" || { echo "[backup] Dump fehlgeschlagen"; return 1; }
-  tar -C "${DATA_DIR:-/data}" -cf - jameica -C "$tmp" db.sql \
+  dump_databases >"$tmp/db.sql" || { echo "[backup] Dump fehlgeschlagen"; return 1; }
+  # secrets: enthält den Schlüssel für das Zwei-Faktor-Geheimnis. Ohne ihn klappt nach dem Einspielen kein Login.
+  for part in jameica receipts secrets; do
+    [ -d "$d/$part" ] || continue
+    cp -a "$d/$part" "$tmp/" || { echo "[backup] Kopieren von $part fehlgeschlagen"; return 1; }
+  done
+  rm -f "$tmp/jameica/jameica.lock"
+  ( cd "$tmp" && echo 2 >format && find . -type f ! -name files.sha256 -print0 | sort -z | xargs -0 sha256sum >files.sha256 ) \
+    || { echo "[backup] Prüfsummen fehlgeschlagen"; return 1; }
+  tar -C "$tmp" -cf - . \
     | gpg --batch --yes --quiet --pinentry-mode loopback --passphrase-file "$PASS" \
           --symmetric --cipher-algo AES256 -o "$out.part" \
     || { echo "[backup] Verschlüsselung fehlgeschlagen"; rm -f "$out.part"; return 1; }
@@ -28,11 +39,27 @@ run_backup() {
   ls -1t "$TARGET"/banking-*.tar.gpg 2>/dev/null | tail -n +$((KEEP + 1)) | xargs -r rm -f
 }
 
+# Umzug auf einen anderen Rechner: erst alles anhalten, damit nach dem Backup nichts mehr dazukommt.
+if [ "${1:-}" = "umzug" ]; then
+  sup=(supervisorctl -c /etc/supervisor/supervisord.conf)
+  echo "[backup] App und Hibiscus werden angehalten"
+  "${sup[@]}" stop caddy php-fpm modectl backup hibiscus-server bankgui:* >/dev/null
+  if "${sup[@]}" status caddy php-fpm hibiscus-server | grep -qE 'RUNNING|STARTING|STOPPING'; then
+    echo "[backup] FEHLER: Dienste laufen noch, kein Backup erstellt"; exit 1
+  fi
+  run_backup || exit 1
+  show_tables /run/mysqld/mysqld.sock
+  echo "[backup] Fertig. Die App bleibt hier angehalten. Zurück zum Betrieb auf diesem Rechner: docker compose restart"
+  exit 0
+fi
+
 if [ "${1:-}" = "now" ]; then run_backup; exit $?; fi
 
 if [ ! -d "$TARGET" ] || [ ! -s "$PASS" ]; then
   echo "[backup] abgeschaltet (kein /backup oder kein Backup-Passwort)"; exec sleep infinity
 fi
+# Direkt nach dem Start braucht die Datenbank einen Moment.
+for i in $(seq 1 60); do mariadb-admin --socket=/run/mysqld/mysqld.sock ping >/dev/null 2>&1 && break; sleep 2; done
 last=""
 while true; do
   today=$(date +%F)

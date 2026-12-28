@@ -1,0 +1,16 @@
+# Gemeinsam für backup und restore (wird mit "." eingebunden).
+
+dump_databases() { # [Socket]
+  mariadb-dump --socket="${1:-/run/mysqld/mysqld.sock}" --single-transaction --routines --triggers --hex-blob \
+    --order-by-primary --skip-extended-insert --no-autocommit --skip-dump-date --databases hibiscus app
+}
+
+# Anzahl Datensätze je Tabelle, zum Vergleichen zwischen altem und neuem Rechner
+show_tables() { # Socket
+  local t
+  echo "Datensätze je Tabelle:"
+  mariadb --socket="$1" -N -e "SELECT CONCAT(table_schema,'.',table_name) FROM information_schema.tables
+      WHERE table_schema IN ('hibiscus','app') AND table_type='BASE TABLE' ORDER BY 1" | while read -r t; do
+    printf '  %-45s %s\n' "$t" "$(mariadb --socket="$1" -N -e "SELECT COUNT(*) FROM \`${t%%.*}\`.\`${t#*.}\`" </dev/null)"
+  done
+}

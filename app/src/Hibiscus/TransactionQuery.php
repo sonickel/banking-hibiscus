@@ -34,10 +34,22 @@ final class TransactionQuery
         public ?array $excludeIds = null,
         /** Buchungen auf Darlehens- und Bausparkonten ausblenden (Übersicht) */
         public bool $excludeLoans = false,
+        /** @var array<int, list<int>> je Suchwort (Index wie words()) Umsatz-IDs, deren Beleg das Wort enthält */
+        public array $wordIds = [],
     ) {
         if (!\array_key_exists($this->sort, self::SORTS)) {
             $this->sort = 'datum';
         }
         $this->dir = 'asc' === $this->dir ? 'asc' : 'desc';
+    }
+
+    /** @return list<string> die Suchwörter (höchstens 6), wie sie die Suche auswertet */
+    public static function words(?string $search): array
+    {
+        if (null === $search || '' === $search) {
+            return [];
+        }
+
+        return \array_slice(preg_split('/\s+/u', mb_substr($search, 0, 100), -1, PREG_SPLIT_NO_EMPTY) ?: [], 0, 6);
     }
 }

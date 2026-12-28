@@ -7,7 +7,9 @@ namespace App\Controller;
 use App\BankMode\BankModeService;
 use App\Account\AccountNameRepository;
 use App\Hibiscus\HibiscusReader;
+use App\Loan\BausparOverview;
 use App\Loan\LoanOverview;
+use App\Sync\SyncSnapshot;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\Response;
@@ -18,7 +20,7 @@ final class DashboardController extends AbstractController
     private const MONTHS = ['Januar', 'Februar', 'März', 'April', 'Mai', 'Juni', 'Juli', 'August', 'September', 'Oktober', 'November', 'Dezember'];
 
     #[Route('/', name: 'app_dashboard', methods: ['GET'])]
-    public function index(HibiscusReader $hibiscus, BankModeService $bankMode, LoanOverview $loans): Response
+    public function index(HibiscusReader $hibiscus, BankModeService $bankMode, LoanOverview $loans, SyncSnapshot $snapshot, BausparOverview $bauspar): Response
     {
         if (!$hibiscus->isAvailable()) {
             return $this->render('dashboard/unavailable.html.twig', ['mode' => $bankMode->current()]);
@@ -42,6 +44,7 @@ final class DashboardController extends AbstractController
         return $this->render('dashboard/index.html.twig', [
             'accounts' => $accounts,
             'loans' => $loanData,
+            'bauspar' => $bauspar->build(),
             'total' => $total,
             'month' => $hibiscus->monthSummary(new \DateTimeImmutable()),
             'month_label' => self::MONTHS[(int) date('n') - 1],
@@ -50,6 +53,7 @@ final class DashboardController extends AbstractController
             'mode' => $bankMode->current(),
             'syncStatus' => $bankMode->syncStatus(),
             'last_sync' => self::lastSync($sync),
+            'changes' => $snapshot->changes(),
         ]);
     }
 

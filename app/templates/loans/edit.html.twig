@@ -18,6 +18,18 @@
                     <option value="{{ a.id }}" {{ values.konto_id == a.id ? 'selected' }}>{{ a.bezeichnung ?: a.name }} · {{ a.iban ?: a.kontonummer }}{{ a.acctype >= 40 and a.acctype < 50 ? ' (Darlehen)' }}</option>
                 {% endfor %}
             </select></label>
+        {% if detected and (detected.principal or detected.monthly_rate) %}
+        <div class="detect-box">
+            <strong>Aus den Buchungen erkannt</strong>
+            <ul class="small">
+                {% if detected.payouts|length %}<li>Auszahlung{{ detected.payouts|length > 1 ? 'en in ' ~ detected.payouts|length ~ ' Teilen' }}: {{ detected.principal|number_format(2, ',', '.') }} €
+                    {% if detected.payouts|length > 1 %}({% for p in detected.payouts %}{{ p.datum|date('d.m.Y') }}: {{ p.betrag|number_format(2, ',', '.') }} €{{ not loop.last ? ', ' }}{% endfor %}){% else %}am {{ detected.start_date|date('d.m.Y') }}{% endif %}</li>{% endif %}
+                {% if detected.commitment_count %}<li>Bereitstellungszinsen bis zur letzten Auszahlung: {{ detected.commitment_interest|number_format(2, ',', '.') }} € ({{ detected.commitment_count }} Buchungen)</li>{% endif %}
+                {% if detected.monthly_rate %}<li>Monatliche Rate: {{ detected.monthly_rate|number_format(2, ',', '.') }} € (seit {{ detected.rate_since|date('m/Y') }})</li>{% endif %}
+            </ul>
+            {% if loan %}<a class="btn btn-ghost btn-sm" href="{{ path('app_loan_edit', {id: loan.id, uebernehmen: 1}) }}">Erkannte Werte übernehmen</a>{% endif %}
+        </div>
+        {% endif %}
         <div class="form-grid">
             <label class="form-row"><span class="form-label">Kreditbetrag (Auszahlung)</span>
                 <input class="input amount-input" name="principal" inputmode="decimal" required value="{{ values.principal }}" placeholder="100.000,00"></label>
@@ -29,11 +41,25 @@
                 <input class="input" type="date" name="start_date" required value="{{ values.start_date }}"></label>
             <label class="form-row"><span class="form-label">Zinsbindung bis <span class="muted">(optional)</span></span>
                 <input class="input" type="date" name="fixed_until" value="{{ values.fixed_until }}"></label>
+            <label class="form-row"><span class="form-label">Geplante Sondertilgung pro Jahr <span class="muted">(optional)</span></span>
+                <input class="input amount-input" name="planned_extra" inputmode="decimal" value="{{ values.planned_extra }}" placeholder="5.000,00"></label>
+            <label class="form-row"><span class="form-label">im Monat</span>
+                <select class="input" name="planned_extra_month">
+                    {% for mo, n in {1:'Januar',2:'Februar',3:'März',4:'April',5:'Mai',6:'Juni',7:'Juli',8:'August',9:'September',10:'Oktober',11:'November',12:'Dezember'} %}
+                        <option value="{{ mo }}" {{ (values.planned_extra_month ?? 7) == mo ? 'selected' }}>{{ n }}</option>
+                    {% endfor %}
+                </select></label>
         </div>
         <label class="form-row"><span class="form-label">Notiz</span>
             <textarea class="input" name="note" rows="2" maxlength="2000">{{ values.note }}</textarea></label>
-        <p class="muted small">Sondertilgungen musst du nicht eintragen: Sie stehen als Buchungen auf dem Darlehenskonto und fließen automatisch ein.</p>
+        <p class="muted small">Bereits gezahlte Sondertilgungen musst du nicht eintragen: Sie stehen als Buchungen auf dem Darlehenskonto und fließen automatisch ein. Die geplante Sondertilgung rechnet die App für jedes künftige Jahr ein. Im laufenden Jahr nur dann, wenn noch keine Sondertilgung gebucht ist.</p>
         <div class="form-actions"><button class="btn btn-primary" type="submit">Speichern</button></div>
     </form>
+    {% if loan %}
+    <form class="loan-delete" method="post" action="{{ path('app_loan_delete', {id: loan.id}) }}" data-confirm="Kredit „{{ loan.name }}“ wirklich aus der App entfernen? Die Buchungen bei der Bank bleiben erhalten.">
+        <input type="hidden" name="_csrf_token" value="{{ csrf_token('loan-delete' ~ loan.id) }}">
+        <button class="btn btn-ghost btn-sm" type="submit">Kredit aus der App entfernen</button>
+    </form>
+    {% endif %}
 </section>
 {% endblock %}

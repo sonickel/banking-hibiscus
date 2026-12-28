@@ -52,7 +52,7 @@
     <label class="pill pill-search">
         <span class="sr-only">Stichwortsuche</span>
         {{ ui.icon('search') }}
-        <input type="search" name="q" value="{{ query.search }}" placeholder="Stichwort oder Betrag, z. B. 44,90 oder >100" title="Text oder Betrag: 44,90 genau, -44,90 nur Ausgänge, 44 = 44,00 bis 44,99, >100, <50, 100-200" maxlength="100">
+        <input type="search" name="q" value="{{ query.search }}" placeholder="Suche, z. B. 44,90 oder >100" title="Text oder Betrag: 44,90 genau, -44,90 nur Ausgänge, 44 = 44,00 bis 44,99, >100, <50, 100-200" maxlength="100">
     </label>
     <div class="custom-range" {{ query.period != 'frei' ? 'hidden' }} data-custom-range>
         <label>von <input type="date" name="von" value="{{ query.period == 'frei' and query.from ? query.from|date('Y-m-d') }}"></label>
@@ -62,9 +62,9 @@
         <input type="hidden" name="sort" value="{{ query.sort }}"><input type="hidden" name="dir" value="{{ query.dir }}">
     {% endif %}
     <button class="btn btn-primary btn-sm" type="submit" data-nojs>Anzeigen</button>
-    <button class="pill pill-toggle" type="button" aria-pressed="false" hidden data-detail-toggle title="Detailbereich ein-/ausblenden">{{ ui.icon('panel') }}<span>Details</span></button>
+    <button class="pill pill-toggle icon-only" type="button" aria-pressed="false" hidden data-detail-toggle title="Detailbereich ein-/ausblenden" aria-label="Detailbereich ein-/ausblenden">{{ ui.icon('panel') }}<span>Details</span></button>
     {% if app.request.query.count > 0 %}
-        <a class="btn btn-ghost btn-sm" href="{{ path('app_transactions') }}">Filter zurücksetzen</a>
+        <a class="btn btn-ghost btn-sm" href="{{ path('app_transactions') }}" title="Filter zurücksetzen">× Filter</a>
     {% endif %}
 </form>
 
@@ -75,6 +75,39 @@
         <a href="{{ path('app_transactions', base|merge({sort: key, dir: next})) }}">{{ label }}<span class="sort-ind" aria-hidden="true">{{ active ? (query.dir == 'asc' ? '▲' : '▼') }}</span></a>
     </th>
 {%- endmacro %}
+
+{% macro flowchart(c, title, params) %}
+    <div class="flow-pane">
+        <h3>{{ title }} <span class="muted small">{{ c.income|number_format(2, ',', '.') }} € rein · {{ c.expense|abs|number_format(2, ',', '.') }} € raus</span></h3>
+        <svg viewBox="0 0 {{ c.w }} {{ c.h + 20 }}" role="img" aria-label="{{ title }}: Zu- und Abgänge mit Stand">
+            <line class="fc-axis" x1="0" x2="{{ c.w }}" y1="{{ c.mid }}" y2="{{ c.mid }}"/>
+            {% for b in c.bars %}
+                {% set href = b.sel ? path('app_transactions', params|merge({zeitraum: null, von: null, bis: null, seite: null})) : path('app_transactions', params|merge({zeitraum: 'frei', von: b.from, bis: b.to, seite: null})) %}
+                <a href="{{ href }}" class="fc-bar{{ b.sel ? ' is-sel' }}"><g><title>{{ b.sel ? 'Auswahl aufheben · ' }}{{ b.title }}: Zugänge {{ b.income|number_format(2, ',', '.') }} €, Abgänge {{ b.expense|number_format(2, ',', '.') }} €{% if b.balance is not null %}, Stand {{ b.balance|number_format(2, ',', '.') }} €{% endif %}</title>
+                    <rect class="fc-hit" x="{{ b.x - 2 }}" y="0" width="{{ b.w + 4 }}" height="{{ c.h }}"/>
+                    <rect class="fc-in" x="{{ b.x }}" y="{{ b.in_y }}" width="{{ b.w }}" height="{{ b.in_h }}" rx="2"/>
+                    <rect class="fc-out" x="{{ b.x }}" y="{{ b.out_y }}" width="{{ b.w }}" height="{{ b.out_h }}" rx="2"/>
+                </g></a>
+                {% if b.label %}<text class="chart-label" x="{{ b.cx }}" y="{{ c.h + 15 }}">{{ b.label }}</text>{% endif %}
+            {% endfor %}
+            {% if c.line %}<polyline class="fc-line" points="{{ c.line }}"/>{% endif %}
+        </svg>
+    </div>
+{% endmacro %}
+
+{% if flow or flow30 %}
+{% set real = (flow ?? flow30).real_balance %}
+<details class="card flow-card" open data-remember="umsaetze-verlauf">
+    <summary class="flow-head"><strong>Verlauf</strong>
+        <span class="muted small">Klick auf Monat oder Tag filtert die Liste</span>
+        <span class="legend"><span class="lg lg-in"></span>Zugänge <span class="lg lg-out"></span>Abgänge <span class="lg lg-line"></span>{{ real ? 'Kontostand' : 'laufende Summe der Treffer' }}</span>
+    </summary>
+    <div class="flow-grid">
+        {% if flow %}{{ _self.flowchart(flow, 'Langfristig', app.request.query.all) }}{% endif %}
+        {% if flow30 %}{{ _self.flowchart(flow30, 'Letzte 30 Tage', app.request.query.all) }}{% else %}<div class="flow-pane"><h3>Letzte 30 Tage</h3><p class="muted small">Keine Treffer in den letzten 30 Tagen.</p></div>{% endif %}
+    </div>
+</details>
+{% endif %}
 
 <div class="tx-layout" data-tx-layout>
 <section class="card table-card">
@@ -105,7 +138,7 @@
                             {% set purpose = t.zweck_full %}
                             <td class="col-purpose"><span class="purpose" title="{{ purpose }}">{{ purpose }}</span></td>
                             {% set mt = meta[t.id] ?? null %}
-                            <td class="col-cat" data-cat-cell>{% if mt and mt.splits > 0 %}<span class="cat-chip cat-split" title="Aufgeteilt">Aufgeteilt</span>{% elseif mt %}{{ cat.chip(categories, mt.category_id, mt.source) }}{% endif %}{% if mt and mt.note %}<span class="note-dot" title="{{ mt.note }}">●</span>{% endif %}</td>
+                            <td class="col-cat" data-cat-cell>{% if mt and mt.splits > 0 %}<span class="cat-chip cat-split" title="Aufgeteilt">Aufgeteilt</span>{% elseif mt %}{{ cat.chip(categories, mt.category_id, mt.source) }}{% endif %}{% if mt and mt.note %}<span class="note-dot" title="{{ mt.note }}">●</span>{% endif %}{% set rc = receipt_counts[t.id] ?? 0 %}{% if rc == 2 %}<span class="receipt-dot" title="Beleg mit PDF">{{ ui.icon('clip') }}</span>{% elseif rc == 1 %}<span class="receipt-dot" title="Beleg (ohne PDF)">{{ ui.icon('receipt') }}</span>{% endif %}</td>
                             {% if all_accounts %}<td class="col-account">{{ t.konto_bezeichnung ?: t.konto_name }}</td>{% endif %}
                             <td class="col-amount">{{ m.amount(t.betrag, t.waehrung, true) }}</td>
                             <td class="col-amount col-balance">{{ t.saldo is not null ? m.amount(t.saldo, t.waehrung) }}</td>

@@ -16,6 +16,7 @@ use Symfony\Component\Security\Core\User\UserInterface;
 #[ORM\Entity(repositoryClass: UserRepository::class)]
 #[ORM\Table(name: 'app_user')]
 #[ORM\UniqueConstraint(name: 'uniq_app_user_username', columns: ['username'])]
+#[ORM\UniqueConstraint(name: 'uniq_app_user_oidc_subject', columns: ['oidc_subject'])]
 class User implements UserInterface, PasswordAuthenticatedUserInterface, TwoFactorInterface
 {
     #[ORM\Id]
@@ -35,6 +36,10 @@ class User implements UserInterface, PasswordAuthenticatedUserInterface, TwoFact
 
     #[ORM\Column(options: ['default' => false])]
     private bool $totpEnabled = false;
+
+    /** Feste Kennung ("sub") des verknüpften Pocket-ID-Kontos. */
+    #[ORM\Column(length: 255, nullable: true)]
+    private ?string $oidcSubject = null;
 
     #[ORM\Column]
     private \DateTimeImmutable $createdAt;
@@ -82,6 +87,21 @@ class User implements UserInterface, PasswordAuthenticatedUserInterface, TwoFact
     public function getCreatedAt(): \DateTimeImmutable
     {
         return $this->createdAt;
+    }
+
+    public function getOidcSubject(): ?string
+    {
+        return $this->oidcSubject;
+    }
+
+    public function linkOidc(string $subject): void
+    {
+        $this->oidcSubject = $subject;
+    }
+
+    public function unlinkOidc(): void
+    {
+        $this->oidcSubject = null;
     }
 
     public function getTotpSecretEncrypted(): ?string

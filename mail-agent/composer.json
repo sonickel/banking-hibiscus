@@ -1,0 +1,29 @@
+{
+    "name": "banking/mail-agent",
+    "description": "Mail-Dienst: liest Thunderbird nur lesend, sucht Belege zu Buchungen und wertet sie lokal aus (feste Parser, Ollama).",
+    "type": "project",
+    "license": "proprietary",
+    "require": {
+        "php": ">=8.3",
+        "ext-pdo_sqlite": "*",
+        "ext-mbstring": "*",
+        "symfony/console": "^7.3",
+        "symfony/dotenv": "^7.3",
+        "symfony/http-client": "^7.3",
+        "symfony/yaml": "^7.3",
+        "zbateson/mail-mime-parser": "^3.0"
+    },
+    "require-dev": {
+        "phpunit/phpunit": "^12.0"
+    },
+    "autoload": {
+        "psr-4": { "MailAgent\\": "src/" }
+    },
+    "autoload-dev": {
+        "psr-4": { "MailAgent\\Tests\\": "tests/" }
+    },
+    "config": {
+        "sort-packages": true,
+        "optimize-autoloader": true
+    }
+}
