@@ -1,0 +1,78 @@
+#!/bin/bash
+# Spielt ein Backup in eine LEERE Installation ein und prüft danach, dass alles angekommen ist.
+#   docker compose run --rm banking restore banking-JJJJMMTT-HHMMSS.tar.gpg
+# Überschreibt nie vorhandene Daten. Bricht etwas ab, wird nur entfernt, was dieses Skript angelegt hat.
+set -euo pipefail
+umask 077
+. /usr/local/bin/backup-common
+
+D="${DATA_DIR:-/data}"
+PASS="${BACKUP_PASSPHRASE_FILE:-/run/secrets/backup_passphrase}"
+SOCK=/run/mysqld/mysqld.sock
+W="$D/.restore"
+say() { echo "[restore] $*"; }
+fail() { say "FEHLER: $*"; exit 1; }
+
+FILE="${1:-}"
+[ -n "$FILE" ] || fail "Aufruf: restore DATEI (liegt in BACKUP_DIR)"
+[[ "$FILE" == /* ]] || FILE="/backup/$FILE"
+[ -f "$FILE" ] || fail "$FILE nicht gefunden"
+[ -s "$PASS" ] || fail "Backup-Passwort fehlt (secrets/backup_passphrase)"
+for p in mysql jameica secrets receipts; do
+  if [ -e "$D/$p" ]; then fail "In den Live-Daten gibt es schon \"$p\". Es wurde nichts verändert. Zum Einspielen muss DATA_DIR leer sein."; fi
+done
+
+DBPID=""; OK=""
+cleanup() {
+  if [ -n "$DBPID" ]; then mariadb-admin --socket="$SOCK" shutdown 2>/dev/null || kill "$DBPID" 2>/dev/null || true; wait "$DBPID" 2>/dev/null || true; fi
+  rm -rf "$W" "${GNUPGHOME:-}"
+  if [ -z "$OK" ]; then rm -rf "$D/mysql" "$D/jameica" "$D/secrets" "$D/receipts"; say "Abgebrochen. Die Live-Daten sind wieder leer, das Backup ist unverändert."; fi
+}
+GNUPGHOME="$(mktemp -d)"; export GNUPGHOME
+trap cleanup EXIT
+
+rm -rf "$W"; mkdir -p "$W"
+say "Entschlüsseln"
+gpg --batch --quiet --pinentry-mode loopback --passphrase-file "$PASS" -d "$FILE" | tar -C "$W" -xpf - \
+  || fail "Backup lässt sich nicht lesen. Passt secrets/backup_passphrase zum alten Rechner? Sonst ist die Datei unvollständig kopiert."
+[ -s "$W/db.sql" ] && [ -d "$W/jameica" ] || fail "Das ist kein vollständiges Banking-Backup"
+if [ -f "$W/files.sha256" ]; then
+  ( cd "$W" && sha256sum --quiet -c files.sha256 ) || fail "Prüfsummen stimmen nicht, die Datei ist beschädigt"
+  say "Prüfsummen von $(wc -l <"$W/files.sha256") Dateien stimmen"
+fi
+
+say "Datenbank anlegen und einspielen"
+install -d -o mysql -g mysql -m 0755 /run/mysqld
+install -d -o mysql -g mysql -m 0750 "$D/mysql"
+mariadb-install-db --user=mysql --datadir="$D/mysql" --auth-root-authentication-method=socket --skip-test-db >/dev/null
+mariadbd --user=mysql --datadir="$D/mysql" --skip-networking --socket="$SOCK" &
+DBPID=$!
+for i in $(seq 1 60); do mariadb-admin --socket="$SOCK" ping >/dev/null 2>&1 && break; sleep 1; done
+mariadb --socket="$SOCK" <"$W/db.sql" || fail "Einspielen der Datenbank fehlgeschlagen"
+
+if [ -f "$W/format" ]; then
+  # Alles wieder auslesen und jede Zeile mit dem Backup vergleichen.
+  data_lines() { grep -E '^(USE|INSERT INTO) ' || true; }
+  dump_databases "$SOCK" >"$W/check.sql"
+  cmp -s <(data_lines <"$W/db.sql") <(data_lines <"$W/check.sql") \
+    || fail "Die eingespielten Daten weichen vom Backup ab"
+  say "Alle $(grep -c '^INSERT INTO ' "$W/db.sql" || true) Datensätze stimmen mit dem Backup überein"
+else
+  say "Älteres Backup ohne Vergleichsdaten: bitte die Datensätze unten mit dem alten Rechner vergleichen"
+fi
+if [ ! -s "$W/secrets/app_encryption_key" ]; then
+  mariadb --socket="$SOCK" -e "UPDATE app.app_user SET totp_enabled = 0, totp_secret_encrypted = NULL"
+  say "Dieses Backup enthält den Schlüssel für die Zwei-Faktor-Anmeldung nicht. Sie wird beim ersten Login neu eingerichtet."
+fi
+show_tables "$SOCK"
+mariadb-admin --socket="$SOCK" shutdown; wait "$DBPID" || true; DBPID=""
+
+for p in jameica receipts secrets; do
+  if [ -d "$W/$p" ]; then mv "$W/$p" "$D/$p"; fi
+done
+# Besitzer setzen (die Nummern der Benutzer können sich zwischen zwei Images unterscheiden)
+chown -R hibiscus:hibiscus "$D/jameica"
+if [ -d "$D/receipts" ]; then chown -R www-data:www-data "$D/receipts"; fi
+if [ -d "$D/secrets" ]; then chown -R root:root "$D/secrets"; chmod 700 "$D/secrets"; fi
+OK=1
+say "Fertig. Jetzt starten mit: docker compose up -d"
