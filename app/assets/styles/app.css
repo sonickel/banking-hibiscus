@@ -210,6 +210,9 @@ body.auth {
 .auth-card h1 { font-size: 1.4rem; margin-top: 1rem; }
 .auth-card form { margin-top: 1.25rem; }
 .auth-brand { display: inline-flex; align-items: center; gap: .5rem; color: var(--accent); font-weight: 600; font-size: .9rem; }
+.auth-passkey { margin-top: 1.25rem; }
+.auth-or { display: flex; align-items: center; gap: .75rem; margin: 1.25rem 0 0; color: var(--muted); font-size: .85rem; }
+.auth-or::before, .auth-or::after { content: ""; flex: 1; border-top: 1px solid var(--border); }
 .auth-foot { margin-top: 1rem; text-align: center; font-size: .9rem; }
 .totp-setup { display: grid; grid-template-columns: auto 1fr; gap: 1.5rem; align-items: start; margin-top: 1.25rem; }
 .qr { background: #fff; padding: .75rem; border-radius: var(--radius-sm); border: 1px solid var(--border); line-height: 0; }
@@ -229,6 +232,7 @@ body.auth {
     .nav a, .logout { flex-direction: column; gap: .15rem; font-size: .66rem; padding: .4rem .2rem; flex: 1; min-width: 0; text-align: center; }
     .nav a span, .logout span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; }
     .nav a.active { box-shadow: none; }
+    .nav a.nav-wide { display: none; } /* nur einmal nötig, unten ist auf dem Handy kein Platz */
     .sidebar-foot { margin: 0; }
     .main { padding-bottom: 6rem; }
     .kpis { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }

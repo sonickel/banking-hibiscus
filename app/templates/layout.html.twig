@@ -18,6 +18,7 @@
             <a href="{{ path('app_receipts') }}" class="{{ route starts with 'app_receipt' ? 'active' }}">{{ ui.icon('receipt') }}<span>Belege</span></a>
             <a href="{{ path('app_categories') }}" class="{{ route starts with 'app_categor' or route starts with 'app_rule' ? 'active' }}">{{ ui.icon('tag') }}<span>Kategorien</span></a>
             <a href="{{ path('app_bank_access') }}" class="{{ route starts with 'app_bank_access' ? 'active' }}">{{ ui.icon('key') }}<span>Bankzugang</span></a>
+            <a href="{{ path('app_passkey') }}" class="nav-wide {{ route starts with 'app_passkey' ? 'active' }}">{{ ui.icon('shield') }}<span>Anmeldung</span></a>
         </nav>
         <div class="sidebar-foot">
             <span class="readonly-badge" title="Diese App kann keine Zahlungen ausführen">{{ ui.icon('shield') }} nur lesend</span>

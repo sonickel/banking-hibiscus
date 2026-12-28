@@ -18,6 +18,11 @@ services:
             - '../src/Kernel.php'
             - '../src/Entity/'
 
+    App\Security\PocketId:
+        arguments:
+            $issuer: '%env(OIDC_ISSUER)%'
+            $clientId: '%env(OIDC_CLIENT_ID)%'
+
     App\Security\SecretBox:
         arguments:
             $base64Key: '%env(APP_ENCRYPTION_KEY)%'

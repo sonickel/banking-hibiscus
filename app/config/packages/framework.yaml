@@ -2,6 +2,11 @@
 framework:
     secret: '%env(APP_SECRET)%'
 
+    # Vor PHP steht immer Caddy im selben Container. Caddy verwirft X-Forwarded-* von fremden Absendern
+    # (siehe TRUSTED_PROXY im Caddyfile), deshalb darf die App seinen Angaben trauen.
+    trusted_proxies: 'REMOTE_ADDR'
+    trusted_headers: ['x-forwarded-for', 'x-forwarded-proto']
+
     session:
         isolate_attributes: true
         name: BANKSESS
