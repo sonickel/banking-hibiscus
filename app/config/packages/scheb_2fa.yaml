@@ -9,5 +9,6 @@ scheb_two_factor:
         enabled: true
         issuer: 'Banking'
         server_name: 'Banking'
-        leeway: 0
+        # Uhr des Handys darf etwas abweichen (Sekunden, muss unter 30 bleiben)
+        leeway: 29
         template: security/2fa.html.twig

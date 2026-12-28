@@ -71,6 +71,21 @@ final class SecurityTest extends WebTestCase
         self::assertResponseRedirects('/sicherheit/zwei-faktor');
     }
 
+    public function testTotpAllowsSmallClockDrift(): void
+    {
+        $secret = 'JBSWY3DPEHPK3PXP';
+        $candidate = new \App\Controller\TotpCandidate('test', $secret);
+        $totp = \OTPHP\TOTP::createFromSecret($secret, new \Symfony\Component\Clock\NativeClock());
+        $authenticator = static::getContainer()->get(\Scheb\TwoFactorBundle\Security\TwoFactor\Provider\Totp\TotpAuthenticatorInterface::class);
+
+        foreach ([-25, 0, 25] as $drift) {
+            self::assertTrue($authenticator->checkCode($candidate, $totp->at(time() + $drift)), $drift.' Sekunden');
+        }
+        foreach ([-90, 90] as $drift) {
+            self::assertFalse($authenticator->checkCode($candidate, $totp->at(time() + $drift)), $drift.' Sekunden');
+        }
+    }
+
     public function testVncAuthRules(): void
     {
         $this->client->request('GET', '/_intern/vnc-auth');
