@@ -6,6 +6,7 @@ namespace App\Controller;
 
 use App\Analysis\BalanceHistory;
 use App\Analysis\ChartSize;
+use App\Analysis\CombinedChart;
 use App\Analysis\FlowChart;
 use App\Analysis\Timeline;
 use App\Category\Categorizer;
@@ -77,9 +78,6 @@ final class TransactionController extends AbstractController
             wordIds: $wordIds,
         );
         $result = $hibiscus->searchTransactions($query);
-        $ids = array_map(static fn (array $t) => (int) $t['id'], $result['items']);
-        $meta = $categories->metaFor($ids);
-
         // Verlauf im gewählten Zeitraum: Kontostand (immer alle Buchungen) und Zu-/Abgänge (nur Treffer)
         $accounts = $hibiscus->accounts();
         $today = new \DateTimeImmutable('today');
@@ -88,18 +86,28 @@ final class TransactionController extends AbstractController
         $starts = array_filter([$balance['chart']?->firstDay(), [] === $daily ? null : new \DateTimeImmutable(array_key_first($daily))]);
         $time = Timeline::forPeriod($query->from, $query->to, [] === $starts ? null : min($starts),
             [] === $daily ? null : new \DateTimeImmutable(array_key_last($daily)), $today);
-        $charts = ['balance' => [], 'flow' => []];
+        $charts = ['balance' => [], 'flow' => [], 'both' => []];
         foreach (null === $time ? [] : ChartSize::all() as $size) {
             $charts['balance'][] = $balance['chart']?->build($time, $size);
             $charts['flow'][] = FlowChart::build($time, $size, $daily);
+            $charts['both'][] = null === $balance['chart'] ? null : CombinedChart::build($time, $size, $balance['chart'], $daily);
         }
 
-        return $this->render('transactions/index.html.twig', [
-            'query' => $query,
+        $flow = ['query' => $query, 'charts' => array_map(array_filter(...), $charts), 'time' => $time, 'balance' => $balance];
+        if ('flow' === $request->headers->get('X-Banking-Request')) {
+            // Beim Zoomen: nur das Diagramm
+            $response = $this->render('transactions/_flow.html.twig', $flow);
+            $response->headers->set('Vary', 'X-Banking-Request');
+            $response->headers->set('Cache-Control', 'no-store, private');
+
+            return $response;
+        }
+
+        $ids = array_map(static fn (array $t) => (int) $t['id'], $result['items']);
+        $meta = $categories->metaFor($ids);
+
+        return $this->render('transactions/index.html.twig', $flow + [
             'result' => $result,
-            'charts' => array_map(array_filter(...), $charts),
-            'time' => $time,
-            'balance' => $balance,
             'meta' => $meta,
             'receipt_counts' => $this->receipts->countsForTransactions($ids),
             'categories' => $all,

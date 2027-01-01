@@ -41,8 +41,12 @@ final class BalanceChart
         return new \DateTimeImmutable((string) (array_key_first($this->balances) ?? $this->today->format('Y-m-d')));
     }
 
-    /** @return array<string, mixed>|null null, wenn der Stand im ganzen Zeitraum unbekannt ist (vor der ersten Buchung oder in der Zukunft) */
-    public function build(Timeline $time, ChartSize $size): ?array
+    /**
+     * @param list<float> $alsoShow Werte, die die Achse zusätzlich umfassen muss
+     *
+     * @return array<string, mixed>|null null, wenn der Stand im ganzen Zeitraum unbekannt ist (vor der ersten Buchung oder in der Zukunft)
+     */
+    public function build(Timeline $time, ChartSize $size, array $alsoShow = []): ?array
     {
         $dayW = $time->dayWidth($size);
         $slots = [];
@@ -69,7 +73,8 @@ final class BalanceChart
             return null;
         }
 
-        $scale = Scale::withZero(array_column($points, 2));
+        $values = array_column($points, 2);
+        $scale = Scale::withZero([...$values, ...$alsoShow]);
         $y = $size->scaleY($scale['min'], $scale['max']);
         $path = '';
         $prev = null;
@@ -91,7 +96,7 @@ final class BalanceChart
         // Veränderung gegenüber dem Stand vor dem ersten Tag, also genau die Zu- und Abgänge des Zeitraums
         $opening = $points[0][2] - ($this->changes[$firstDay] ?? 0.0);
 
-        return ['size' => $size, 'slots' => $slots, 'line' => $path, 'area' => $path.'V'.$y(0.0).'H'.round($points[0][0], 1).'Z',
+        return ['size' => $size, 'range' => [min($values), max($values)], 'slots' => $slots, 'line' => $path, 'area' => $path.'V'.$y(0.0).'H'.round($points[0][0], 1).'Z',
             'labels' => $time->labels($size), 'ticks' => Scale::ticks($scale, $y),
             'end_x' => round($endX, 1), 'end_y' => $y($end), 'end' => $end, 'end_day' => $endDay, 'change' => round($end - $opening, 2)];
     }

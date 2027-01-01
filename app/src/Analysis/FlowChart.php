@@ -9,10 +9,11 @@ final class FlowChart
 {
     /**
      * @param array<string, array{income: float, expense: float}> $daily Summen je Tag (Y-m-d)
+     * @param list<float> $alsoShow Werte, die die Achse zusätzlich umfassen muss
      *
      * @return array<string, mixed>|null null, wenn es in dem Zeitraum keine Umsätze gibt
      */
-    public static function build(Timeline $time, ChartSize $size, array $daily): ?array
+    public static function build(Timeline $time, ChartSize $size, array $daily, array $alsoShow = []): ?array
     {
         $rows = [];
         foreach ($time->slots as $s) {
@@ -31,7 +32,8 @@ final class FlowChart
         if (0.0 === $income && 0.0 === $expense) {
             return null;
         }
-        $scale = Scale::withZero(array_merge(array_column($rows, 'income'), array_column($rows, 'expense')));
+        $values = [...array_column($rows, 'income'), ...array_column($rows, 'expense')];
+        $scale = Scale::withZero([...$values, ...$alsoShow]);
         $y = $size->scaleY($scale['min'], $scale['max']);
         $zero = $y(0.0);
         $dayW = $time->dayWidth($size);
@@ -47,7 +49,7 @@ final class FlowChart
             ];
         }
 
-        return ['size' => $size, 'bars' => $bars, 'income' => $income, 'expense' => $expense,
+        return ['size' => $size, 'range' => [min($values), max($values)], 'bars' => $bars, 'income' => $income, 'expense' => $expense,
             'labels' => $time->labels($size), 'ticks' => Scale::ticks($scale, $y)];
     }
 }

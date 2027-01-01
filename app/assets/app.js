@@ -510,8 +510,8 @@ document.addEventListener('DOMContentLoaded', () => {
 });
 
 // Auf-/Zugeklappt merken (z. B. Verlauf in den Umsätzen)
-document.addEventListener('DOMContentLoaded', () => {
-    document.querySelectorAll('details[data-remember]').forEach((d) => {
+const initRemember = (root) => {
+    root.querySelectorAll('details[data-remember]').forEach((d) => {
         const key = 'open:' + d.dataset.remember;
         try {
             const saved = localStorage.getItem(key);
@@ -519,11 +519,12 @@ document.addEventListener('DOMContentLoaded', () => {
             d.addEventListener('toggle', () => localStorage.setItem(key, d.open ? '1' : '0'));
         } catch (e) { /* ohne Speicher einfach offen */ }
     });
-});
+};
+document.addEventListener('DOMContentLoaded', () => initRemember(document));
 
 // Verlauf: Kontostand, Zu-/Abgänge oder beides; die Wahl bleibt gespeichert
-document.addEventListener('DOMContentLoaded', () => {
-    const body = document.querySelector('[data-flow-view]');
+const initFlowSwitch = (root) => {
+    const body = root.querySelector('[data-flow-view]');
     const group = body?.querySelector('[data-flow-switch]');
     if (!group) {
         return;
@@ -542,18 +543,22 @@ document.addEventListener('DOMContentLoaded', () => {
         show(b.dataset.show);
         try { localStorage.setItem('verlauf-ansicht', b.dataset.show); } catch (e) { /* egal */ }
     }));
-});
+};
+document.addEventListener('DOMContentLoaded', () => initFlowSwitch(document));
 
 // Diagramme: Werte sofort neben dem Mauszeiger statt als träger Browser-Hinweis
-document.addEventListener('DOMContentLoaded', () => {
-    const slots = document.querySelectorAll('[data-tip]');
+const initChartTips = (root) => {
+    const slots = root.querySelectorAll('[data-tip]');
     if (slots.length === 0) {
         return;
     }
-    const tip = document.createElement('div');
-    tip.className = 'chart-tip';
+    let tip = document.querySelector('.chart-tip');
+    if (!tip) {
+        tip = document.createElement('div');
+        tip.className = 'chart-tip';
+        document.body.append(tip);
+    }
     tip.hidden = true;
-    document.body.append(tip);
     const place = (x, y) => {
         tip.style.left = Math.max(8, Math.min(x + 14, window.innerWidth - tip.offsetWidth - 8)) + 'px';
         tip.style.top = Math.max(8, y - tip.offsetHeight - 12) + 'px';
@@ -568,6 +573,124 @@ document.addEventListener('DOMContentLoaded', () => {
         slot.addEventListener('focus', () => { if (slot.matches(':focus-visible')) { const r = slot.getBoundingClientRect(); open(); place(r.left, r.top + r.height / 2); } });
         slot.addEventListener('blur', close);
     });
+};
+document.addEventListener('DOMContentLoaded', () => initChartTips(document));
+
+// Verlauf: Mausrad zoomt um den Tag unter dem Mauszeiger. Das Diagramm folgt sofort,
+// die Liste (ganze Seite) zieht nach, sobald das Rad kurz ruht. "Zurück" im Browser nimmt den Zoom zurück.
+document.addEventListener('DOMContentLoaded', () => {
+    const DAY = 86400000;
+    const MIN_DAYS = 7;
+    const SCROLL_KEY = 'verlauf-scroll';
+    try {
+        const y = sessionStorage.getItem(SCROLL_KEY);
+        if (y !== null) {
+            sessionStorage.removeItem(SCROLL_KEY);
+            window.scrollTo(0, Number(y));
+        }
+    } catch (e) { /* ohne Speicher oben beginnen */ }
+
+    const toDay = (s) => Date.parse(s + 'T00:00:00Z') / DAY;
+    const toIso = (d) => new Date(d * DAY).toISOString().slice(0, 10);
+    let range = null; // [von, bis) in Tagen, mit Nachkommastellen, damit kleine Schritte nicht verloren gehen
+    let limits = null;
+    let wanted = null;
+    let loading = false;
+    let failed = false;
+    let timer;
+    let lastZoom = -Infinity;
+
+    const urlFor = () => {
+        const url = new URL(location.href);
+        ['zeitraum', 'von', 'bis', 'seite'].forEach((k) => url.searchParams.delete(k));
+        const from = Math.round(range[0]);
+        const to = Math.max(from, Math.round(range[1]) - 1);
+        if (from > limits[0] || to < limits[1] - 1) {
+            url.searchParams.set('zeitraum', 'frei');
+            url.searchParams.set('von', toIso(from));
+            url.searchParams.set('bis', toIso(to));
+        }
+        return url.href;
+    };
+    const load = async () => {
+        if (loading) {
+            return; // danach wird der neueste Stand geholt
+        }
+        loading = true;
+        try {
+            for (let url = null; url !== wanted;) {
+                url = wanted;
+                const res = await fetch(url, { credentials: 'same-origin', cache: 'no-store', headers: { 'X-Banking-Request': 'flow' } });
+                if (!res.ok || res.redirected) {
+                    throw new Error('Verlauf nicht geladen');
+                }
+                const box = document.createElement('div');
+                box.innerHTML = await res.text();
+                const card = box.querySelector('.flow-card');
+                const old = document.querySelector('.flow-card');
+                if (card && old) {
+                    initRemember(box);
+                    initFlowSwitch(box);
+                    old.replaceWith(card);
+                    initChartTips(card);
+                }
+            }
+        } catch (e) {
+            failed = true; // z. B. abgemeldet: die ganze Seite laden klärt es
+        }
+        loading = false;
+    };
+    const settle = () => {
+        if (loading && !failed) {
+            timer = setTimeout(settle, 100);
+            return;
+        }
+        if (wanted === location.href) {
+            return;
+        }
+        try { sessionStorage.setItem(SCROLL_KEY, String(window.scrollY)); } catch (e) { /* egal */ }
+        location.assign(wanted);
+    };
+
+    document.addEventListener('wheel', (e) => {
+        const svg = e.target instanceof Element ? e.target.closest('[data-flow-zoom] svg') : null;
+        // Strg+Rad bleibt der Zoom des Browsers, seitliches Wischen bleibt Scrollen
+        if (!svg || e.ctrlKey || e.deltaY === 0 || Math.abs(e.deltaX) > Math.abs(e.deltaY)) {
+            return;
+        }
+        const data = svg.closest('[data-flow-zoom]').dataset;
+        if (!range) {
+            range = [toDay(data.from), toDay(data.to) + 1];
+            limits = [toDay(data.min), toDay(data.max) + 1];
+        }
+        const length = range[1] - range[0];
+        const full = limits[1] - limits[0];
+        const delta = Math.max(-480, Math.min(480, e.deltaY * (e.deltaMode === 1 ? 33 : 1)));
+        // Ganz herausgezoomt scrollt das Rad wieder die Seite
+        if (delta > 0 && length >= full) {
+            // ... aber erst nach kurzer Pause, damit die Seite beim Herauszoomen nicht wegspringt
+            if (e.timeStamp - lastZoom < 400) {
+                e.preventDefault();
+                lastZoom = e.timeStamp;
+            }
+            return;
+        }
+        e.preventDefault();
+        lastZoom = e.timeStamp;
+        const next = Math.min(full, Math.max(Math.min(MIN_DAYS, length), length * Math.exp(delta * 0.0025)));
+        const box = svg.getBoundingClientRect();
+        const [left, right] = [Number(svg.dataset.plotLeft), Number(svg.dataset.plotRight)];
+        const at = Math.max(0, Math.min(1, ((e.clientX - box.left) / box.width - left) / (right - left)));
+        const from = Math.max(limits[0], Math.min(limits[1] - next, range[0] + at * (length - next)));
+        range = [from, from + next];
+        wanted = urlFor();
+        load();
+        clearTimeout(timer);
+        timer = setTimeout(settle, 700);
+    }, { passive: false });
+
+    // Aus dem Browser-Verlauf wiederhergestellt: der Zoom gehört zur alten Ansicht
+    window.addEventListener('pageshow', (e) => { if (e.persisted) { location.reload(); } });
 });
 
 // Offener Tab ohne Aktivität: nach 60 Minuten neu laden, der Server meldet dann ab und zeigt die Anmeldung.
