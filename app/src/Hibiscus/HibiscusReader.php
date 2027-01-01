@@ -170,18 +170,6 @@ final class HibiscusReader
         if (null !== $query->accountId) {
             $qb->andWhere('u.konto_id = :konto')->setParameter('konto', $query->accountId, ParameterType::INTEGER);
         }
-        // Verlauf je Monat und Tag (Diagramm über der Liste), ohne den Zeitraum-Filter, damit man darin einen Zeitraum wählen kann.
-        $monthly = (clone $qb)->select(
-            "DATE_FORMAT(u.datum, '%Y-%m') AS ym",
-            'COALESCE(SUM(CASE WHEN u.betrag > 0 THEN u.betrag END), 0) AS income',
-            'COALESCE(SUM(CASE WHEN u.betrag < 0 THEN u.betrag END), 0) AS expense',
-        )->groupBy('ym')->orderBy('ym', 'ASC')->executeQuery()->fetchAllAssociative();
-        $daily = (clone $qb)->select(
-            'u.datum AS d',
-            'COALESCE(SUM(CASE WHEN u.betrag > 0 THEN u.betrag END), 0) AS income',
-            'COALESCE(SUM(CASE WHEN u.betrag < 0 THEN u.betrag END), 0) AS expense',
-        )->andWhere('u.datum >= :d30')->setParameter('d30', (new \DateTimeImmutable('today -29 days'))->format('Y-m-d'))
-            ->groupBy('d')->orderBy('d', 'ASC')->executeQuery()->fetchAllAssociative();
         if (null !== $query->from) {
             $qb->andWhere('u.datum >= :from')->setParameter('from', $query->from->format('Y-m-d'));
         }
@@ -194,6 +182,12 @@ final class HibiscusReader
             $qb->andWhere('u.betrag < 0');
         }
 
+        // Zu- und Abgänge je Tag für den Verlauf über der Liste
+        $daily = (clone $qb)->select(
+            'u.datum AS d',
+            'COALESCE(SUM(CASE WHEN u.betrag > 0 THEN u.betrag END), 0) AS income',
+            'COALESCE(SUM(CASE WHEN u.betrag < 0 THEN u.betrag END), 0) AS expense',
+        )->groupBy('u.datum')->orderBy('u.datum', 'ASC')->executeQuery()->fetchAllAssociative();
         $sums = (clone $qb)->select(
             'COUNT(*) AS cnt',
             'COALESCE(SUM(CASE WHEN u.betrag > 0 THEN u.betrag END), 0) AS income',
@@ -223,8 +217,8 @@ final class HibiscusReader
         return [
             'items' => $items, 'total' => $total, 'page' => $page, 'pages' => $pages,
             'income' => (float) ($sums['income'] ?? 0), 'expense' => (float) ($sums['expense'] ?? 0),
-            'monthly' => array_map(static fn (array $r) => ['ym' => (string) $r['ym'], 'income' => (float) $r['income'], 'expense' => (float) $r['expense']], $monthly),
-            'daily' => array_map(static fn (array $r) => ['d' => (string) $r['d'], 'income' => (float) $r['income'], 'expense' => (float) $r['expense']], $daily),
+            'daily' => array_map(static fn (array $r) => ['income' => (float) $r['income'], 'expense' => (float) $r['expense']],
+                array_column($daily, null, 'd')),
         ];
     }
 

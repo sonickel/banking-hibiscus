@@ -5,7 +5,9 @@ declare(strict_types=1);
 namespace App\Controller;
 
 use App\Analysis\BalanceHistory;
+use App\Analysis\ChartSize;
 use App\Analysis\FlowChart;
+use App\Analysis\Timeline;
 use App\Category\Categorizer;
 use App\Category\CategoryRepository;
 use App\Category\RuleMatcher;
@@ -78,27 +80,25 @@ final class TransactionController extends AbstractController
         $ids = array_map(static fn (array $t) => (int) $t['id'], $result['items']);
         $meta = $categories->metaFor($ids);
 
-        // Verlauf: Kontostand (immer alle Buchungen) und Zu-/Abgänge (nur Treffer) über denselben Zeitraum
+        // Verlauf im gewählten Zeitraum: Kontostand (immer alle Buchungen) und Zu-/Abgänge (nur Treffer)
         $accounts = $hibiscus->accounts();
         $today = new \DateTimeImmutable('today');
         $balance = $history->forAccounts($accounts, $query->accountId, $today);
-        $monthly = array_column($result['monthly'], null, 'ym');
-        $starts = array_filter([$balance['chart']?->firstDay(), [] === $monthly ? null : new \DateTimeImmutable(array_key_first($monthly).'-01')]);
-        $months = [] === $starts ? [] : FlowChart::monthSlots(min($starts), max($today, new \DateTimeImmutable((array_key_last($monthly) ?? $today->format('Y-m')).'-01')));
-        $slots = ['long' => \count($months) > 1 ? $months : [], 'days' => FlowChart::daySlots($today)];
-        $byKey = ['long' => $monthly, 'days' => array_column($result['daily'], null, 'd')];
-        $panes = [];
-        foreach ($slots as $key => $s) {
-            $panes[$key] = [
-                'balance' => $balance['chart']?->build($s, $query->from, $query->to),
-                'flow' => [] === $s ? null : FlowChart::build($s, $byKey[$key], $query->from, $query->to),
-            ];
+        $daily = $result['daily'];
+        $starts = array_filter([$balance['chart']?->firstDay(), [] === $daily ? null : new \DateTimeImmutable(array_key_first($daily))]);
+        $time = Timeline::forPeriod($query->from, $query->to, [] === $starts ? null : min($starts),
+            [] === $daily ? null : new \DateTimeImmutable(array_key_last($daily)), $today);
+        $charts = ['balance' => [], 'flow' => []];
+        foreach (null === $time ? [] : ChartSize::all() as $size) {
+            $charts['balance'][] = $balance['chart']?->build($time, $size);
+            $charts['flow'][] = FlowChart::build($time, $size, $daily);
         }
 
         return $this->render('transactions/index.html.twig', [
             'query' => $query,
             'result' => $result,
-            'panes' => $panes,
+            'charts' => array_map(array_filter(...), $charts),
+            'time' => $time,
             'balance' => $balance,
             'meta' => $meta,
             'receipt_counts' => $this->receipts->countsForTransactions($ids),
