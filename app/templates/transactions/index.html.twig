@@ -76,35 +76,93 @@
     </th>
 {%- endmacro %}
 
-{% macro flowchart(c, title, params) %}
-    <div class="flow-pane">
-        <h3>{{ title }} <span class="muted small">{{ c.income|number_format(2, ',', '.') }} € rein · {{ c.expense|abs|number_format(2, ',', '.') }} € raus</span></h3>
-        <svg viewBox="0 0 {{ c.w }} {{ c.h + 20 }}" role="img" aria-label="{{ title }}: Zu- und Abgänge mit Stand">
-            <line class="fc-axis" x1="0" x2="{{ c.w }}" y1="{{ c.mid }}" y2="{{ c.mid }}"/>
-            {% for b in c.bars %}
-                {% set href = b.sel ? path('app_transactions', params|merge({zeitraum: null, von: null, bis: null, seite: null})) : path('app_transactions', params|merge({zeitraum: 'frei', von: b.from, bis: b.to, seite: null})) %}
-                <a href="{{ href }}" class="fc-bar{{ b.sel ? ' is-sel' }}"><g><title>{{ b.sel ? 'Auswahl aufheben · ' }}{{ b.title }}: Zugänge {{ b.income|number_format(2, ',', '.') }} €, Abgänge {{ b.expense|number_format(2, ',', '.') }} €{% if b.balance is not null %}, Stand {{ b.balance|number_format(2, ',', '.') }} €{% endif %}</title>
-                    <rect class="fc-hit" x="{{ b.x - 2 }}" y="0" width="{{ b.w + 4 }}" height="{{ c.h }}"/>
-                    <rect class="fc-in" x="{{ b.x }}" y="{{ b.in_y }}" width="{{ b.w }}" height="{{ b.in_h }}" rx="2"/>
-                    <rect class="fc-out" x="{{ b.x }}" y="{{ b.out_y }}" width="{{ b.w }}" height="{{ b.out_h }}" rx="2"/>
-                </g></a>
-                {% if b.label %}<text class="chart-label" x="{{ b.cx }}" y="{{ c.h + 15 }}">{{ b.label }}</text>{% endif %}
+{% macro slot_href(s, params) -%}
+    {{ s.sel ? path('app_transactions', params|merge({zeitraum: null, von: null, bis: null, seite: null})) : path('app_transactions', params|merge({zeitraum: 'frei', von: s.from, bis: s.to, seite: null})) }}
+{%- endmacro %}
+
+{% macro eur(v, signed = false) %}{{ v < 0 ? '−' : (signed and v > 0 ? '+') }}{{ v|abs|number_format(2, ',', '.') }} €{% endmacro %}
+
+{% macro axis(c) %}
+    {% for t in c.ticks %}
+        <line class="fc-grid{{ t.zero ? ' is-zero' }}" x1="{{ c.left }}" x2="{{ c.w }}" y1="{{ t.y }}" y2="{{ t.y }}"/>
+        <text class="chart-tick" x="{{ c.left - 6 }}" y="{{ t.y + 4 }}">{{ t.value < 0 ? '−' }}{{ t.value|abs|number_format(0, ',', '.') }}</text>
+    {% endfor %}
+{% endmacro %}
+
+{% macro balancechart(c, title, params) %}
+    <div class="flow-view v-balance">
+        <h3>Kontostand {{ title }} <span class="muted small">{{ _self.eur(c.current) }} · {{ _self.eur(c.change, true) }} seit {{ c.since|date('d.m.y') }}</span></h3>
+        <svg viewBox="0 0 {{ c.w }} {{ c.h + 20 }}" role="group" aria-label="Kontostand {{ title }}, Beträge in Euro">
+            {{ _self.axis(c) }}
+            {% if c.area %}<path class="bal-area" d="{{ c.area }}"/>{% endif %}
+            <path class="bal-line" d="{{ c.line }}"/>
+            <circle class="bal-dot" cx="{{ c.end_x }}" cy="{{ c.end_y }}" r="4"/>
+            {% for s in c.slots %}
+                {% if s.end is not null %}
+                    {% set tip = s.title ~ (s.days > 1 ? ' (Ende): ' : ': ') ~ _self.eur(s.end) ~ (s.days > 1 ? '\nTiefster Stand: ' ~ _self.eur(s.low) ~ '\nHöchster Stand: ' ~ _self.eur(s.high)) %}
+                    <a href="{{ _self.slot_href(s, params) }}" class="fc-slot{{ s.sel ? ' is-sel' }}" data-tip="{{ tip }}"><title>{{ s.sel ? 'Auswahl aufheben · ' }}{{ tip }}</title>
+                        <rect class="fc-hit" x="{{ s.x }}" y="0" width="{{ s.w }}" height="{{ c.h }}"/>
+                        <circle class="bal-dot bal-hover" cx="{{ s.px }}" cy="{{ s.py }}" r="4"/>
+                    </a>
+                {% endif %}
+                {% if s.label %}<text class="chart-label" x="{{ s.cx }}" y="{{ c.h + 15 }}">{{ s.label }}</text>{% endif %}
             {% endfor %}
-            {% if c.line %}<polyline class="fc-line" points="{{ c.line }}"/>{% endif %}
         </svg>
     </div>
 {% endmacro %}
 
-{% if flow or flow30 %}
-{% set real = (flow ?? flow30).real_balance %}
+{% macro flowchart(c, title, params) %}
+    <div class="flow-view v-flow">
+        <h3>Zu- und Abgänge {{ title }} <span class="muted small">{{ c ? _self.eur(c.income) ~ ' rein · ' ~ _self.eur(c.expense|abs) ~ ' raus' }}</span></h3>
+        {% if c %}
+        <svg viewBox="0 0 {{ c.w }} {{ c.h + 20 }}" role="group" aria-label="Zu- und Abgänge {{ title }}, Beträge in Euro">
+            {{ _self.axis(c) }}
+            {% for b in c.bars %}
+                {% set tip = b.title ~ '\nZugänge: ' ~ _self.eur(b.income) ~ '\nAbgänge: ' ~ _self.eur(b.expense|abs) %}
+                <a href="{{ _self.slot_href(b, params) }}" class="fc-slot{{ b.sel ? ' is-sel' }}" data-tip="{{ tip }}"><title>{{ b.sel ? 'Auswahl aufheben · ' }}{{ tip }}</title>
+                    <rect class="fc-hit" x="{{ b.x }}" y="0" width="{{ b.w }}" height="{{ c.h }}"/>
+                    <rect class="fc-in" x="{{ b.bar_x }}" y="{{ b.in_y }}" width="{{ b.bar_w }}" height="{{ b.in_h }}" rx="2"/>
+                    <rect class="fc-out" x="{{ b.bar_x }}" y="{{ b.out_y }}" width="{{ b.bar_w }}" height="{{ b.out_h }}" rx="2"/>
+                </a>
+                {% if b.label %}<text class="chart-label" x="{{ b.cx }}" y="{{ c.h + 15 }}">{{ b.label }}</text>{% endif %}
+            {% endfor %}
+        </svg>
+        {% else %}<p class="muted small">Keine Treffer in diesem Zeitraum.</p>{% endif %}
+    </div>
+{% endmacro %}
+
+{% set has_balance = balance.chart is not null %}
+{% if has_balance or panes.long.flow or panes.days.flow %}
 <details class="card flow-card" open data-remember="umsaetze-verlauf">
-    <summary class="flow-head"><strong>Verlauf</strong>
-        <span class="muted small">Klick auf Monat oder Tag filtert die Liste</span>
-        <span class="legend"><span class="lg lg-in"></span>Zugänge <span class="lg lg-out"></span>Abgänge <span class="lg lg-line"></span>{{ real ? 'Kontostand' : 'laufende Summe der Treffer' }}</span>
-    </summary>
-    <div class="flow-grid">
-        {% if flow %}{{ _self.flowchart(flow, 'Langfristig', app.request.query.all) }}{% endif %}
-        {% if flow30 %}{{ _self.flowchart(flow30, 'Letzte 30 Tage', app.request.query.all) }}{% else %}<div class="flow-pane"><h3>Letzte 30 Tage</h3><p class="muted small">Keine Treffer in den letzten 30 Tagen.</p></div>{% endif %}
+    <summary class="flow-head"><strong>Verlauf</strong></summary>
+    <div class="flow-body" data-view="{{ has_balance ? 'balance' : 'flow' }}"{% if has_balance %} data-flow-view{% endif %}>
+        <div class="flow-tools">
+            <span class="legend v-flow"><span class="lg lg-in"></span>Zugänge <span class="lg lg-out"></span>Abgänge</span>
+            {% if has_balance %}
+            <div class="segmented" role="group" aria-label="Was zeigt der Verlauf?" hidden data-flow-switch>
+                <button type="button" data-show="balance" aria-pressed="true">Kontostand</button>
+                <button type="button" data-show="flow" aria-pressed="false">Zu- und Abgänge</button>
+                <button type="button" data-show="both" aria-pressed="false">Beides</button>
+            </div>
+            {% endif %}
+        </div>
+        <div class="flow-grid">
+            {% for key, title in {long: 'langfristig', days: 'letzte 30 Tage'} %}
+                {% set p = panes[key] %}
+                {% if p.balance or p.flow or key == 'days' %}
+                <div class="flow-pane">
+                    {% if p.balance %}{{ _self.balancechart(p.balance, title, app.request.query.all) }}{% endif %}
+                    {{ _self.flowchart(p.flow, title, app.request.query.all) }}
+                </div>
+                {% endif %}
+            {% endfor %}
+        </div>
+        <p class="muted small flow-note">Klick auf Monat oder Tag filtert die Liste.
+            {%- if has_balance %}<span class="v-balance">
+                {%- if balance.total %} Summe aus {{ balance.names|join(', ') }}, ohne Kredite und Bausparen.{% endif %}
+                {%- if query.search or query.category or query.direction %} Der Kontostand zählt immer alle Buchungen, auch wenn die Liste gefiltert ist.{% endif %}
+                {%- if balance.late %} Vor der ersten abgerufenen Buchung gilt der Anfangsstand ({% for l in balance.late %}{{ l.name }} bis {{ l.from|date('d.m.y') }}{{ not loop.last ? ', ' }}{% endfor %}).{% endif -%}
+            </span>{% endif %}</p>
     </div>
 </details>
 {% endif %}

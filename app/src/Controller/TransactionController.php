@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Controller;
 
+use App\Analysis\BalanceHistory;
 use App\Analysis\FlowChart;
 use App\Category\Categorizer;
 use App\Category\CategoryRepository;
@@ -25,7 +26,7 @@ final class TransactionController extends AbstractController
     }
 
     #[Route('/umsaetze', name: 'app_transactions', methods: ['GET'])]
-    public function index(Request $request, HibiscusReader $hibiscus, CategoryRepository $categories, Categorizer $categorizer): Response
+    public function index(Request $request, HibiscusReader $hibiscus, CategoryRepository $categories, Categorizer $categorizer, BalanceHistory $history): Response
     {
         if (!$hibiscus->isAvailable()) {
             return $this->redirectToRoute('app_dashboard');
@@ -77,16 +78,33 @@ final class TransactionController extends AbstractController
         $ids = array_map(static fn (array $t) => (int) $t['id'], $result['items']);
         $meta = $categories->metaFor($ids);
 
+        // Verlauf: Kontostand (immer alle Buchungen) und Zu-/Abgänge (nur Treffer) über denselben Zeitraum
+        $accounts = $hibiscus->accounts();
+        $today = new \DateTimeImmutable('today');
+        $balance = $history->forAccounts($accounts, $query->accountId, $today);
+        $monthly = array_column($result['monthly'], null, 'ym');
+        $starts = array_filter([$balance['chart']?->firstDay(), [] === $monthly ? null : new \DateTimeImmutable(array_key_first($monthly).'-01')]);
+        $months = [] === $starts ? [] : FlowChart::monthSlots(min($starts), max($today, new \DateTimeImmutable((array_key_last($monthly) ?? $today->format('Y-m')).'-01')));
+        $slots = ['long' => \count($months) > 1 ? $months : [], 'days' => FlowChart::daySlots($today)];
+        $byKey = ['long' => $monthly, 'days' => array_column($result['daily'], null, 'd')];
+        $panes = [];
+        foreach ($slots as $key => $s) {
+            $panes[$key] = [
+                'balance' => $balance['chart']?->build($s, $query->from, $query->to),
+                'flow' => [] === $s ? null : FlowChart::build($s, $byKey[$key], $query->from, $query->to),
+            ];
+        }
+
         return $this->render('transactions/index.html.twig', [
             'query' => $query,
             'result' => $result,
-            'flow' => FlowChart::months($result['monthly'], null !== $query->accountId, $query->from, $query->to),
-            'flow30' => FlowChart::days($result['daily'], null !== $query->accountId, new \DateTimeImmutable('today'), $query->from, $query->to),
+            'panes' => $panes,
+            'balance' => $balance,
             'meta' => $meta,
             'receipt_counts' => $this->receipts->countsForTransactions($ids),
             'categories' => $all,
             'category_tree' => $categories->tree(),
-            'accounts' => $hibiscus->accounts(),
+            'accounts' => $accounts,
             'counts' => $hibiscus->transactionCounts(),
             'periods' => Period::CHOICES,
         ]);
