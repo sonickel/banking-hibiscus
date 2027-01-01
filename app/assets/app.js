@@ -521,6 +521,55 @@ document.addEventListener('DOMContentLoaded', () => {
     });
 });
 
+// Verlauf: Kontostand, Zu-/Abgänge oder beides; die Wahl bleibt gespeichert
+document.addEventListener('DOMContentLoaded', () => {
+    const body = document.querySelector('[data-flow-view]');
+    const group = body?.querySelector('[data-flow-switch]');
+    if (!group) {
+        return;
+    }
+    const buttons = Array.from(group.querySelectorAll('button'));
+    const show = (view) => {
+        body.dataset.view = view;
+        buttons.forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.show === view)));
+    };
+    try {
+        const saved = localStorage.getItem('verlauf-ansicht');
+        if (buttons.some((b) => b.dataset.show === saved)) { show(saved); }
+    } catch (e) { /* ohne Speicher gilt die Voreinstellung */ }
+    group.hidden = false;
+    buttons.forEach((b) => b.addEventListener('click', () => {
+        show(b.dataset.show);
+        try { localStorage.setItem('verlauf-ansicht', b.dataset.show); } catch (e) { /* egal */ }
+    }));
+});
+
+// Diagramme: Werte sofort neben dem Mauszeiger statt als träger Browser-Hinweis
+document.addEventListener('DOMContentLoaded', () => {
+    const slots = document.querySelectorAll('[data-tip]');
+    if (slots.length === 0) {
+        return;
+    }
+    const tip = document.createElement('div');
+    tip.className = 'chart-tip';
+    tip.hidden = true;
+    document.body.append(tip);
+    const place = (x, y) => {
+        tip.style.left = Math.max(8, Math.min(x + 14, window.innerWidth - tip.offsetWidth - 8)) + 'px';
+        tip.style.top = Math.max(8, y - tip.offsetHeight - 12) + 'px';
+    };
+    slots.forEach((slot) => {
+        slot.querySelector('title')?.remove();
+        slot.setAttribute('aria-label', slot.dataset.tip.replaceAll('\n', ', '));
+        const open = () => { tip.textContent = slot.dataset.tip; tip.hidden = false; };
+        const close = () => { tip.hidden = true; };
+        slot.addEventListener('pointermove', (e) => { open(); place(e.clientX, e.clientY); });
+        slot.addEventListener('pointerleave', close);
+        slot.addEventListener('focus', () => { if (slot.matches(':focus-visible')) { const r = slot.getBoundingClientRect(); open(); place(r.left, r.top + r.height / 2); } });
+        slot.addEventListener('blur', close);
+    });
+});
+
 // Offener Tab ohne Aktivität: nach 60 Minuten neu laden, der Server meldet dann ab und zeigt die Anmeldung.
 (() => {
     if (!document.documentElement.hasAttribute('data-idle-logout')) {

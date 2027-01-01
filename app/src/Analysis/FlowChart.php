@@ -5,120 +5,99 @@ declare(strict_types=1);
 namespace App\Analysis;
 
 /**
- * Zu- und Abgänge als Balken, dazu eine Linie für den Stand.
- * Bei einem Konto ist der Stand der Kontostand, sonst die laufende Summe der gefilterten Umsätze.
+ * Zu- und Abgänge als Balken je Monat oder Tag. Die Abschnitte (Slots) teilt sich das Diagramm
+ * mit BalanceChart, damit beide genau untereinander passen.
  */
 final class FlowChart
 {
+    public const WIDTH = 600;
+    public const HEIGHT = 180;
+    public const PAD = 8;
+    /** Platz links für die Beträge an der Achse */
+    public const LEFT = 60;
+
     private const MAX_MONTHS = 36;
     private const MONTHS = ['Jan', 'Feb', 'Mär', 'Apr', 'Mai', 'Jun', 'Jul', 'Aug', 'Sep', 'Okt', 'Nov', 'Dez'];
 
     /**
-     * Langfristig: je Monat, höchstens 36 Monate.
+     * Langfristig: je Monat, höchstens die letzten 36 Monate.
      *
-     * @param list<array{ym: string, income: float, expense: float, saldo: ?float}> $monthly
-     *
-     * @return array<string, mixed>|null
+     * @return list<array{key: string, from: \DateTimeImmutable, to: \DateTimeImmutable, label: string, title: string}>
      */
-    public static function months(array $monthly, bool $realBalance, ?\DateTimeImmutable $selFrom = null, ?\DateTimeImmutable $selTo = null): ?array
+    public static function monthSlots(\DateTimeImmutable $first, \DateTimeImmutable $last): array
     {
-        if (\count($monthly) < 2) {
-            return null;
+        $slots = [];
+        for ($d = $first->modify('first day of this month')->setTime(0, 0); $d <= $last; $d = $d->modify('+1 month')) {
+            $slots[] = ['key' => $d->format('Y-m'), 'from' => $d, 'to' => $d->modify('last day of this month'), 'label' => '',
+                'title' => self::MONTHS[(int) $d->format('n') - 1].' '.$d->format('Y')];
         }
-        $byKey = array_column($monthly, null, 'ym');
-        $start = new \DateTimeImmutable($monthly[0]['ym'].'-01');
-        $end = new \DateTimeImmutable($monthly[\count($monthly) - 1]['ym'].'-01');
-        $rows = self::fill($byKey, $start, $end, '+1 month', 'Y-m', $realBalance);
-        $rows = \array_slice($rows, -self::MAX_MONTHS);
-        $every = (int) ceil(\count($rows) / 9);
-        foreach ($rows as $i => &$r) {
-            $m = (int) $r['date']->format('n');
-            $r['label'] = 0 === $i % $every ? self::MONTHS[$m - 1].(1 === $m || 0 === $i ? ' '.$r['date']->format('y') : '') : '';
-            $r['title'] = self::MONTHS[$m - 1].' '.$r['date']->format('Y');
-            $r['from'] = $r['date'];
-            $r['to'] = $r['date']->modify('last day of this month');
+        $slots = \array_slice($slots, -self::MAX_MONTHS);
+        $every = (int) ceil(\count($slots) / 9);
+        $year = '';
+        foreach ($slots as $i => &$s) {
+            if (0 !== $i % $every) {
+                continue;
+            }
+            // Jahr nur an der ersten Beschriftung eines Jahres
+            $y = $s['from']->format('y');
+            $s['label'] = self::MONTHS[(int) $s['from']->format('n') - 1].($y !== $year ? ' '.$y : '');
+            $year = $y;
         }
-        unset($r);
+        unset($s);
 
-        return self::geometry($rows, $realBalance, $selFrom, $selTo);
+        return $slots;
+    }
+
+    /** @return list<array{key: string, from: \DateTimeImmutable, to: \DateTimeImmutable, label: string, title: string}> die letzten 30 Tage */
+    public static function daySlots(\DateTimeImmutable $today): array
+    {
+        $slots = [];
+        for ($i = 0; $i < 30; ++$i) {
+            $d = $today->setTime(0, 0)->modify('-'.(29 - $i).' days');
+            $slots[] = ['key' => $d->format('Y-m-d'), 'from' => $d, 'to' => $d,
+                'label' => 0 === $i % 5 || 29 === $i ? $d->format('d.m.') : '', 'title' => $d->format('d.m.Y')];
+        }
+
+        return $slots;
+    }
+
+    public static function isSelected(array $slot, ?\DateTimeImmutable $from, ?\DateTimeImmutable $to): bool
+    {
+        // markiert, wenn der gewählte Zeitraum genau diesen Abschnitt trifft
+        return null !== $from && null !== $to && $from->format('Y-m-d') === $slot['from']->format('Y-m-d') && $to->format('Y-m-d') === $slot['to']->format('Y-m-d');
     }
 
     /**
-     * Die letzten 30 Tage, je Tag.
+     * @param list<array<string, mixed>>                          $slots siehe monthSlots(), daySlots()
+     * @param array<string, array{income: float, expense: float}> $byKey Summen je Monat (Y-m) bzw. Tag (Y-m-d)
      *
-     * @param list<array{d: string, income: float, expense: float, saldo: ?float}> $daily
-     *
-     * @return array<string, mixed>|null
+     * @return array<string, mixed>|null null, wenn es in dem Zeitraum keine Umsätze gibt
      */
-    public static function days(array $daily, bool $realBalance, \DateTimeImmutable $today, ?\DateTimeImmutable $selFrom = null, ?\DateTimeImmutable $selTo = null): ?array
+    public static function build(array $slots, array $byKey, ?\DateTimeImmutable $selFrom = null, ?\DateTimeImmutable $selTo = null): ?array
     {
-        if ([] === $daily) {
+        $rows = array_map(static fn (array $s) => $s + ['income' => (float) ($byKey[$s['key']]['income'] ?? 0), 'expense' => (float) ($byKey[$s['key']]['expense'] ?? 0)], $slots);
+        $income = array_sum(array_column($rows, 'income'));
+        $expense = array_sum(array_column($rows, 'expense'));
+        if (0.0 === (float) $income && 0.0 === (float) $expense) {
             return null;
         }
-        $byKey = array_column($daily, null, 'd');
-        $rows = self::fill($byKey, $today->modify('-29 days')->setTime(0, 0), $today->setTime(0, 0), '+1 day', 'Y-m-d', $realBalance);
-        foreach ($rows as $i => &$r) {
-            $r['label'] = 0 === $i % 5 || 29 === $i ? $r['date']->format('d.m.') : '';
-            $r['title'] = $r['date']->format('d.m.Y');
-            $r['from'] = $r['to'] = $r['date'];
-        }
-        unset($r);
-
-        return self::geometry($rows, $realBalance, $selFrom, $selTo);
-    }
-
-    /** @return list<array{date: \DateTimeImmutable, income: float, expense: float, balance: ?float}> Lücken aufgefüllt */
-    private static function fill(array $byKey, \DateTimeImmutable $start, \DateTimeImmutable $end, string $step, string $fmt, bool &$realBalance): array
-    {
-        // Ohne Saldo-Angaben der Bank (z. B. Darlehen): laufende Summe statt Kontostand
-        if ($realBalance && [] === array_filter($byKey, static fn (array $r) => null !== $r['saldo'])) {
-            $realBalance = false;
-        }
-        $rows = [];
-        $running = 0.0;
-        $last = null;
-        for ($d = $start; $d <= $end; $d = $d->modify($step)) {
-            $r = $byKey[$d->format($fmt)] ?? ['income' => 0.0, 'expense' => 0.0, 'saldo' => null];
-            $running += $r['income'] + $r['expense'];
-            $last = $realBalance ? ($r['saldo'] ?? $last) : $running;
-            $rows[] = ['date' => $d, 'income' => $r['income'], 'expense' => $r['expense'], 'balance' => $last];
-        }
-
-        return $rows;
-    }
-
-    private static function geometry(array $rows, bool $realBalance, ?\DateTimeImmutable $selFrom, ?\DateTimeImmutable $selTo): array
-    {
-        [$w, $h, $pad] = [600, 180, 8];
-        $mid = $h / 2;
-        $maxFlow = max(1.0, ...array_map(static fn (array $r) => max($r['income'], abs($r['expense'])), $rows));
-        $balances = array_values(array_filter(array_column($rows, 'balance'), static fn ($b) => null !== $b));
-        [$bMin, $bMax] = [] === $balances ? [0.0, 1.0] : [min($balances), max($balances)];
-        if ($bMax - $bMin < 1) {
-            [$bMin, $bMax] = [$bMin - 1, $bMax + 1];
-        }
-        $slot = ($w - 2 * $pad) / \count($rows);
+        [$w, $h, $pad, $left] = [self::WIDTH, self::HEIGHT, self::PAD, self::LEFT];
+        $scale = Scale::nice((float) min(array_column($rows, 'expense')), (float) max(array_column($rows, 'income')));
+        $y = static fn (float $v) => round($pad + ($scale['max'] - $v) / ($scale['max'] - $scale['min']) * ($h - 2 * $pad), 1);
+        $zero = $y(0.0);
+        $slotW = ($w - $pad - $left) / \count($rows);
         $bars = [];
-        $line = [];
         foreach ($rows as $i => $r) {
-            $x = $pad + $i * $slot;
-            $inH = $r['income'] / $maxFlow * ($mid - $pad);
-            $outH = abs($r['expense']) / $maxFlow * ($mid - $pad);
+            $x = $left + $i * $slotW;
             $bars[] = [
-                'x' => round($x + $slot * 0.15, 1), 'w' => round($slot * 0.7, 1),
-                'in_y' => round($mid - $inH, 1), 'in_h' => round($inH, 1), 'out_y' => $mid, 'out_h' => round($outH, 1),
-                'cx' => round($x + $slot / 2, 1), 'label' => $r['label'], 'title' => $r['title'],
-                'income' => $r['income'], 'expense' => $r['expense'], 'balance' => $r['balance'],
-                'from' => $r['from']->format('Y-m-d'), 'to' => $r['to']->format('Y-m-d'),
-                // markiert, wenn der gewählte Zeitraum genau diesen Balken trifft
-                'sel' => null !== $selFrom && null !== $selTo && $selFrom->format('Y-m-d') === $r['from']->format('Y-m-d') && $selTo->format('Y-m-d') === $r['to']->format('Y-m-d'),
+                'x' => round($x, 1), 'w' => round($slotW, 1), 'bar_x' => round($x + $slotW * 0.15, 1), 'bar_w' => round($slotW * 0.7, 1),
+                'in_y' => $y($r['income']), 'in_h' => round($zero - $y($r['income']), 1), 'out_y' => $zero, 'out_h' => round($y($r['expense']) - $zero, 1),
+                'cx' => round($x + $slotW / 2, 1), 'label' => $r['label'], 'title' => $r['title'], 'income' => $r['income'], 'expense' => $r['expense'],
+                'from' => $r['from']->format('Y-m-d'), 'to' => $r['to']->format('Y-m-d'), 'sel' => self::isSelected($r, $selFrom, $selTo),
             ];
-            if (null !== $r['balance']) {
-                $line[] = round($x + $slot / 2, 1).','.round($pad + (1 - ($r['balance'] - $bMin) / ($bMax - $bMin)) * ($h - 2 * $pad), 1);
-            }
         }
 
-        return ['w' => $w, 'h' => $h, 'mid' => $mid, 'bars' => $bars, 'line' => implode(' ', $line), 'real_balance' => $realBalance,
-            'income' => array_sum(array_column($rows, 'income')), 'expense' => array_sum(array_column($rows, 'expense'))];
+        return ['w' => $w, 'h' => $h, 'left' => $left, 'bars' => $bars, 'income' => $income, 'expense' => $expense,
+            'ticks' => array_map(static fn (float $t) => ['y' => $y($t), 'value' => $t, 'zero' => 0.0 === (float) $t], $scale['ticks'])];
     }
 }

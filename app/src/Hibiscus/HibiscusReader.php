@@ -170,18 +170,16 @@ final class HibiscusReader
         if (null !== $query->accountId) {
             $qb->andWhere('u.konto_id = :konto')->setParameter('konto', $query->accountId, ParameterType::INTEGER);
         }
-        // Verlauf je Monat und Tag (Diagramm über der Liste), ohne den Zeitraum-Filter, damit man darin einen Zeitraum wählen kann. Stand = Saldo der letzten Buchung im Monat, nur bei einem Konto sinnvoll.
+        // Verlauf je Monat und Tag (Diagramm über der Liste), ohne den Zeitraum-Filter, damit man darin einen Zeitraum wählen kann.
         $monthly = (clone $qb)->select(
             "DATE_FORMAT(u.datum, '%Y-%m') AS ym",
             'COALESCE(SUM(CASE WHEN u.betrag > 0 THEN u.betrag END), 0) AS income',
             'COALESCE(SUM(CASE WHEN u.betrag < 0 THEN u.betrag END), 0) AS expense',
-            "SUBSTRING_INDEX(GROUP_CONCAT(u.saldo ORDER BY u.datum DESC, u.id DESC SEPARATOR '|'), '|', 1) AS saldo",
         )->groupBy('ym')->orderBy('ym', 'ASC')->executeQuery()->fetchAllAssociative();
         $daily = (clone $qb)->select(
             'u.datum AS d',
             'COALESCE(SUM(CASE WHEN u.betrag > 0 THEN u.betrag END), 0) AS income',
             'COALESCE(SUM(CASE WHEN u.betrag < 0 THEN u.betrag END), 0) AS expense',
-            "SUBSTRING_INDEX(GROUP_CONCAT(u.saldo ORDER BY u.id DESC SEPARATOR '|'), '|', 1) AS saldo",
         )->andWhere('u.datum >= :d30')->setParameter('d30', (new \DateTimeImmutable('today -29 days'))->format('Y-m-d'))
             ->groupBy('d')->orderBy('d', 'ASC')->executeQuery()->fetchAllAssociative();
         if (null !== $query->from) {
@@ -225,11 +223,35 @@ final class HibiscusReader
         return [
             'items' => $items, 'total' => $total, 'page' => $page, 'pages' => $pages,
             'income' => (float) ($sums['income'] ?? 0), 'expense' => (float) ($sums['expense'] ?? 0),
-            'monthly' => array_map(static fn (array $r) => ['ym' => (string) $r['ym'], 'income' => (float) $r['income'], 'expense' => (float) $r['expense'],
-                'saldo' => null !== $r['saldo'] && '' !== $r['saldo'] ? (float) $r['saldo'] : null], $monthly),
-            'daily' => array_map(static fn (array $r) => ['d' => (string) $r['d'], 'income' => (float) $r['income'], 'expense' => (float) $r['expense'],
-                'saldo' => null !== $r['saldo'] && '' !== $r['saldo'] ? (float) $r['saldo'] : null], $daily),
+            'monthly' => array_map(static fn (array $r) => ['ym' => (string) $r['ym'], 'income' => (float) $r['income'], 'expense' => (float) $r['expense']], $monthly),
+            'daily' => array_map(static fn (array $r) => ['d' => (string) $r['d'], 'income' => (float) $r['income'], 'expense' => (float) $r['expense']], $daily),
         ];
+    }
+
+    /**
+     * Summe der gebuchten Umsätze je Konto und Tag (ohne Vormerkungen, die nicht im Saldo stecken), für den Verlauf des Kontostands.
+     *
+     * @param list<int> $accountIds
+     *
+     * @return array<int, array<string, float>> Konto-ID => [Y-m-d => Summe], älteste zuerst
+     */
+    public function dailyChanges(array $accountIds): array
+    {
+        if ([] === $accountIds) {
+            return [];
+        }
+        $out = [];
+        foreach ($this->connection->fetchAllAssociative(
+            'SELECT konto_id, datum, SUM(betrag) AS summe FROM umsatz
+              WHERE konto_id IN (:ids) AND (flags IS NULL OR (flags & :notbooked) = 0)
+           GROUP BY konto_id, datum ORDER BY datum',
+            ['ids' => $accountIds, 'notbooked' => self::UMSATZ_FLAG_NOTBOOKED],
+            ['ids' => ArrayParameterType::INTEGER],
+        ) as $r) {
+            $out[(int) $r['konto_id']][substr((string) $r['datum'], 0, 10)] = (float) $r['summe'];
+        }
+
+        return $out;
     }
 
     /**
