@@ -14,6 +14,8 @@ final class BalanceChart
 {
     /** @var array<string, float> Stand am Ende des Tages (Y-m-d), lückenlos vom ersten Tag bis heute */
     private array $balances = [];
+    /** @var array<string, float> */
+    private readonly array $changes;
 
     /**
      * @param float                $current Saldo heute (Summe der Konten)
@@ -24,6 +26,7 @@ final class BalanceChart
         $day = $today->setTime(0, 0);
         // Vordatierte Buchungen stecken noch nicht im heutigen Saldo
         $changes = array_filter($changes, static fn (string $d) => $d <= $day->format('Y-m-d'), \ARRAY_FILTER_USE_KEY);
+        $this->changes = $changes;
         $first = [] === $changes ? $day->format('Y-m-d') : min(array_keys($changes));
         $balance = $current;
         for (; ($key = $day->format('Y-m-d')) >= $first; $day = $day->modify('-1 day')) {
@@ -38,56 +41,39 @@ final class BalanceChart
         return new \DateTimeImmutable((string) (array_key_first($this->balances) ?? $this->today->format('Y-m-d')));
     }
 
-    /**
-     * @param list<array{from: \DateTimeImmutable, to: \DateTimeImmutable, label: string, title: string}> $slots siehe FlowChart::monthSlots(), daySlots()
-     *
-     * @return array<string, mixed>|null
-     */
-    public function build(array $slots, ?\DateTimeImmutable $selFrom = null, ?\DateTimeImmutable $selTo = null): ?array
+    /** @return array<string, mixed>|null null, wenn der Stand im ganzen Zeitraum unbekannt ist (vor der ersten Buchung oder in der Zukunft) */
+    public function build(Timeline $time, ChartSize $size): ?array
     {
-        if ([] === $slots) {
-            return null;
-        }
-        [$w, $h, $pad, $left] = [FlowChart::WIDTH, FlowChart::HEIGHT, FlowChart::PAD, FlowChart::LEFT];
-        $slotW = ($w - $pad - $left) / \count($slots);
-
-        $out = [];
-        $points = []; // [x Anfang, x Ende, Stand] je Tag
-        foreach ($slots as $i => $s) {
-            $x = $left + $i * $slotW;
-            $days = (int) $s['from']->diff($s['to'])->days + 1;
+        $dayW = $time->dayWidth($size);
+        $slots = [];
+        $points = []; // [x Anfang, x Ende, Stand, Tag]
+        foreach ($time->slots as $s) {
             $inSlot = [];
-            for ($n = 0; $n < $days; ++$n) {
-                $value = $this->balances[$s['from']->modify('+'.$n.' days')->format('Y-m-d')] ?? null;
-                if (null !== $value) {
+            for ($n = 0; $n < $s['days']; ++$n) {
+                $day = $s['from']->modify('+'.$n.' days')->format('Y-m-d');
+                if (null !== ($value = $this->balances[$day] ?? null)) {
+                    $x = $size->left + ($s['start'] + $n) * $dayW;
                     $inSlot[] = $value;
-                    $points[] = [$x + $n * $slotW / $days, $x + ($n + 1) * $slotW / $days, $value];
+                    $points[] = [$x, $x + $dayW, $value, $day];
                 }
             }
-            $out[] = ['x' => round($x, 1), 'w' => round($slotW, 1), 'cx' => round($x + $slotW / 2, 1), 'label' => $s['label'], 'title' => $s['title'],
-                'from' => $s['from']->format('Y-m-d'), 'to' => $s['to']->format('Y-m-d'), 'sel' => FlowChart::isSelected($s, $selFrom, $selTo),
-                'days' => $days, 'end' => [] === $inSlot ? null : $inSlot[\count($inSlot) - 1],
-                'low' => [] === $inSlot ? null : min($inSlot), 'high' => [] === $inSlot ? null : max($inSlot),
-                'px' => [] === $inSlot ? null : round($points[\count($points) - 1][1], 1)];
+            if ([] === $inSlot) {
+                continue;
+            }
+            [, $endX, $end, $endDay] = $points[\count($points) - 1];
+            $slots[] = ['x' => round($size->left + $s['start'] * $dayW, 1), 'w' => round($s['days'] * $dayW, 1), 'title' => $s['title'], 'days' => $s['days'],
+                'from' => $s['from']->format('Y-m-d'), 'to' => $s['to']->format('Y-m-d'),
+                'end' => $end, 'end_day' => $endDay, 'low' => min($inSlot), 'high' => max($inSlot), 'px' => round($endX, 1)];
         }
         if ([] === $points) {
             return null;
         }
 
-        $values = array_column($points, 2);
-        [$min, $max] = [min($values), max($values)];
-        // Die Null gehört ins Bild (Konto im Minus?), außer der Stand liegt weit davon weg, z. B. bei einem Darlehen
-        if ($min > 0 && $min < 0.6 * $max) {
-            $min = 0.0;
-        } elseif ($max < 0 && $max > 0.6 * $min) {
-            $max = 0.0;
-        }
-        $scale = Scale::nice($min, $max);
-        $y = static fn (float $v) => round($pad + ($scale['max'] - $v) / ($scale['max'] - $scale['min']) * ($h - 2 * $pad), 1);
-
+        $scale = Scale::withZero(array_column($points, 2));
+        $y = $size->scaleY($scale['min'], $scale['max']);
         $path = '';
         $prev = null;
-        foreach ($points as [$x1, $x2, $v]) {
+        foreach ($points as [$x1, , $v]) {
             if (null === $prev) {
                 $path = 'M'.round($x1, 1).' '.$y($v);
             } elseif ($v !== $prev) {
@@ -95,19 +81,18 @@ final class BalanceChart
             }
             $prev = $v;
         }
-        $x0 = round($points[0][0], 1);
-        $xEnd = round($points[\count($points) - 1][1], 1);
-        $path .= 'H'.$xEnd;
-        $hasZero = $scale['min'] <= 0 && $scale['max'] >= 0;
-        foreach ($out as &$s) {
-            $s['py'] = null === $s['end'] ? null : $y($s['end']);
+        [, $endX, $end, $endDay] = $points[\count($points) - 1];
+        $path .= 'H'.round($endX, 1);
+        foreach ($slots as &$s) {
+            $s['py'] = $y($s['end']);
         }
         unset($s);
+        $firstDay = $points[0][3];
+        // Veränderung gegenüber dem Stand vor dem ersten Tag, also genau die Zu- und Abgänge des Zeitraums
+        $opening = $points[0][2] - ($this->changes[$firstDay] ?? 0.0);
 
-        return ['w' => $w, 'h' => $h, 'left' => $left, 'slots' => $out, 'line' => $path,
-            'area' => $hasZero ? $path.'V'.$y(0.0).'H'.$x0.'Z' : null,
-            'ticks' => array_map(static fn (float $t) => ['y' => $y($t), 'value' => $t, 'zero' => 0.0 === (float) $t], $scale['ticks']),
-            'end_x' => $xEnd, 'end_y' => $y((float) $prev), 'current' => $prev,
-            'change' => round($prev - $values[0], 2), 'since' => max($slots[0]['from'], $this->firstDay())];
+        return ['size' => $size, 'slots' => $slots, 'line' => $path, 'area' => $path.'V'.$y(0.0).'H'.round($points[0][0], 1).'Z',
+            'labels' => $time->labels($size), 'ticks' => Scale::ticks($scale, $y),
+            'end_x' => round($endX, 1), 'end_y' => $y($end), 'end' => $end, 'end_day' => $endDay, 'change' => round($end - $opening, 2)];
     }
 }
