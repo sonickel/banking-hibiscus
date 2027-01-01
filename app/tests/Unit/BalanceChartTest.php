@@ -6,6 +6,7 @@ namespace App\Tests\Unit;
 
 use App\Analysis\BalanceChart;
 use App\Analysis\ChartSize;
+use App\Analysis\CombinedChart;
 use App\Analysis\FlowChart;
 use App\Analysis\Scale;
 use App\Analysis\Timeline;
@@ -105,6 +106,18 @@ final class BalanceChartTest extends TestCase
         self::assertSame([300.0, -100.0], [$flow['bars'][11]['income'], $flow['bars'][11]['expense']]);
         self::assertSame(0.0, $flow['bars'][10]['income']);
         self::assertNull(FlowChart::build($time, $this->size, []));
+    }
+
+    public function testCombinedChartUsesOneScale(): void
+    {
+        $chart = new BalanceChart(5000.0, ['2026-12-05' => -900.0], $this->today);
+        $time = new Timeline(self::d('2026-12-01'), self::d('2026-12-31'));
+        $both = CombinedChart::build($time, $this->size, $chart, ['2026-12-05' => ['income' => 0.0, 'expense' => -900.0]]);
+        self::assertNotNull($both);
+        self::assertSame($both['balance']['ticks'], $both['flow']['ticks']);
+        self::assertSame(5000.0, $both['flow']['bars'][4]['balance']['end']);
+        self::assertNull($both['flow']['bars'][20]['balance'], 'Zukunft');
+        self::assertNull(CombinedChart::build($time, $this->size, $chart, []));
     }
 
     public function testNiceScale(): void

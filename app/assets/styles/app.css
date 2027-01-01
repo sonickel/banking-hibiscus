@@ -668,7 +668,8 @@ details > summary { cursor: pointer; }
 .flow-card { position: relative; }
 .flow-tools { position: absolute; top: .6rem; right: 1.25rem; display: flex; align-items: center; gap: 1rem; }
 .flow-body[data-view=balance] .v-flow, .flow-body[data-view=flow] .v-balance { display: none; }
-.flow-body[data-view=both] .flow-view + .flow-view { margin-top: .8rem; }
+.flow-body:not([data-view=both]) .v-both, .flow-body[data-view=both] .flow-view:not(.v-both) { display: none; }
+.bal-line.is-over, .bal-dot.is-over { pointer-events: none; }
 .flow-note { margin: .5rem 0 0; }
 .segmented { display: inline-flex; padding: 2px; border: 1px solid var(--border); border-radius: 999px; background: var(--surface-2); }
 .segmented[hidden] { display: none; }
