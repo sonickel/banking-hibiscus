@@ -7,7 +7,7 @@
 
 {% block content %}
 <section class="kpis kpis-4">
-    <div class="kpi"><span class="kpi-label">Kontostand heute</span><span class="kpi-value">{{ m.amount(start_balance) }}</span><span class="kpi-sub">ohne Kredite</span></div>
+    <div class="kpi"><span class="kpi-label">Kontostand heute</span><span class="kpi-value">{{ m.amount(start_balance) }}</span><span class="kpi-sub">ohne Kredite{% if foreign_balance > 0 %}, ohne {{ m.amount(foreign_balance) }} für andere{% endif %}</span></div>
     <div class="kpi"><span class="kpi-label">Einnahmen 12 Monate</span><span class="kpi-value">{{ m.amount(totals.income, 'EUR', true) }}</span></div>
     <div class="kpi"><span class="kpi-label">Ausgaben 12 Monate</span><span class="kpi-value">{{ m.amount(totals.expense) }}</span></div>
     <div class="kpi kpi-hero"><span class="kpi-label">Kontostand in 12 Monaten</span><span class="kpi-value">{{ m.amount(totals.end_balance) }}</span><span class="kpi-sub">{{ m.amount(totals.net, 'EUR', true) }} gegenüber heute</span></div>

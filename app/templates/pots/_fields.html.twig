@@ -1,0 +1,12 @@
+{# Name, Besitzer und Notiz eines Topfs; pot = null beim Anlegen #}
+<label class="form-row"><span class="form-label">Name</span>
+    <input class="input" name="name" maxlength="80" required value="{{ pot.name ?? '' }}" placeholder="z. B. Geld für Oma, Urlaubskasse"></label>
+<fieldset class="pot-owner">
+    <legend class="form-label">Wem gehört das Geld?</legend>
+    <label class="check-row"><input type="radio" name="owner" value="other" {{ pot.is_foreign ?? true ? 'checked' }}>
+        <span>Jemand anderem <span class="muted small">zählt nicht als dein Geld und nicht in Auswertung und Prognose</span></span></label>
+    <label class="check-row"><input type="radio" name="owner" value="me" {{ pot.is_foreign ?? true ? '' : 'checked' }}>
+        <span>Mir, aber reserviert <span class="muted small">Ausgaben zählen normal, der Stand fehlt nur bei „frei verfügbar“</span></span></label>
+</fieldset>
+<label class="form-row"><span class="form-label">Notiz <span class="muted">(optional)</span></span>
+    <input class="input" name="note" maxlength="500" value="{{ pot.note ?? '' }}"></label>

@@ -1,0 +1,17 @@
+{% import '_money.html.twig' as m %}
+<ul class="accounts">
+    {% for p in pots %}
+        <li class="account">
+            <a href="{{ path('app_pot', {id: p.id}) }}">
+                <div class="account-main">
+                    <span class="account-name">{{ p.name }}</span>
+                    <span class="muted small">{{ p.is_foreign ? 'gehört jemand anderem' : 'deins, reserviert' }}</span>
+                </div>
+                <div class="account-side">
+                    {{ m.amount(p.balance) }}
+                    {% if p.balance < 0 %}<span class="sync">{{ p.is_foreign ? 'bekommst du noch' : 'überzogen' }}</span>{% endif %}
+                </div>
+            </a>
+        </li>
+    {% endfor %}
+</ul>

@@ -257,7 +257,7 @@ final class HibiscusReader
     {
         $row = $this->connection->fetchAssociative(
             'SELECT u.*, k.bezeichnung AS konto_bezeichnung, k.name AS konto_name, k.iban AS konto_iban,
-                    k.kontonummer AS konto_nummer, k.blz AS konto_blz, k.bic AS konto_bic, k.waehrung,
+                    k.kontonummer AS konto_nummer, k.blz AS konto_blz, k.bic AS konto_bic, k.waehrung, k.acctype AS konto_acctype,
                     t.name AS kategorie
                FROM umsatz u
                JOIN konto k ON k.id = u.konto_id
@@ -366,7 +366,7 @@ final class HibiscusReader
     public function transactionsSince(\DateTimeImmutable $from): array
     {
         $rows = $this->connection->fetchAllAssociative(
-            'SELECT u.id, u.konto_id, u.datum, u.betrag, u.empfaenger_name, u.empfaenger_konto, u.zweck, u.zweck2, u.zweck3
+            'SELECT u.id, u.konto_id, u.datum, u.betrag, u.empfaenger_name, u.empfaenger_konto, u.zweck, u.zweck2, u.zweck3, u.art, k.waehrung
                FROM umsatz u JOIN konto k ON k.id = u.konto_id
               WHERE u.datum >= :from AND (u.flags IS NULL OR (u.flags & :notbooked) = 0)
                 AND (k.flags IS NULL OR (k.flags & :disabled) = 0) AND '.self::NOT_LOAN.'
@@ -377,7 +377,56 @@ final class HibiscusReader
         return array_map(static fn (array $r) => [
             'id' => (int) $r['id'], 'konto_id' => (int) $r['konto_id'], 'datum' => (string) $r['datum'], 'betrag' => (float) $r['betrag'],
             'empfaenger_name' => $r['empfaenger_name'], 'empfaenger_konto' => $r['empfaenger_konto'], 'zweck_full' => self::joinPurpose($r),
+            'art' => $r['art'], 'waehrung' => $r['waehrung'] ?: 'EUR',
         ], $rows);
+    }
+
+    /**
+     * Umsätze nach ID, für die Töpfe.
+     *
+     * @param list<int> $ids
+     *
+     * @return array<int, array{datum: string, betrag: float, empfaenger_name: ?string, art: ?string, zweck_full: string, pending: bool}>
+     */
+    public function transactionsByIds(array $ids): array
+    {
+        if ([] === $ids) {
+            return [];
+        }
+        $out = [];
+        foreach ($this->connection->fetchAllAssociative(
+            'SELECT id, datum, betrag, empfaenger_name, art, zweck, zweck2, zweck3, flags FROM umsatz WHERE id IN (?)',
+            [$ids], [ArrayParameterType::INTEGER],
+        ) as $r) {
+            $out[(int) $r['id']] = ['datum' => substr((string) $r['datum'], 0, 10), 'betrag' => (float) $r['betrag'], 'empfaenger_name' => $r['empfaenger_name'],
+                'art' => $r['art'], 'zweck_full' => self::joinPurpose($r), 'pending' => 0 !== ((int) $r['flags'] & self::UMSATZ_FLAG_NOTBOOKED)];
+        }
+
+        return $out;
+    }
+
+    /**
+     * Gebuchte Umsätze in Euro mit genau einem dieser Beträge (Vorzeichen zählt), ohne Darlehen/Bausparen.
+     *
+     * @param list<float> $amounts
+     *
+     * @return list<array{id: int, datum: string, betrag: float, empfaenger_name: ?string, art: ?string}>
+     */
+    public function transactionsWithAmounts(array $amounts): array
+    {
+        if ([] === $amounts) {
+            return [];
+        }
+
+        return array_map(static fn (array $r) => ['id' => (int) $r['id'], 'datum' => substr((string) $r['datum'], 0, 10), 'betrag' => (float) $r['betrag'],
+            'empfaenger_name' => $r['empfaenger_name'], 'art' => $r['art']],
+            $this->connection->fetchAllAssociative(
+                'SELECT u.id, u.datum, u.betrag, u.empfaenger_name, u.art FROM umsatz u JOIN konto k ON k.id = u.konto_id
+                  WHERE ROUND(u.betrag * 100) IN (:cents) AND (u.flags IS NULL OR (u.flags & :notbooked) = 0)
+                    AND COALESCE(k.waehrung, \'EUR\') = \'EUR\' AND '.self::NOT_LOAN.' ORDER BY u.datum, u.id',
+                ['cents' => array_map(static fn (float $a) => (int) round($a * 100), $amounts), 'notbooked' => self::UMSATZ_FLAG_NOTBOOKED],
+                ['cents' => ArrayParameterType::INTEGER],
+            ));
     }
 
     public function maxTransactionId(): int

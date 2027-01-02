@@ -155,6 +155,13 @@ Buchungen ohne Beleg die passende Mail, wertet sie mit festen Regeln und lokal m
 das Ergebnis an die App (`/api/agent/*`, eigener Schlüssel, nur Belege anlegen). Die App zeigt die Belege im
 Detailbereich der Umsätze und unter **Belege**; die Umsatzsuche findet auch Artikel und Bestellnummern.
 
+## Töpfe
+
+Unter **Töpfe** verwaltest du Geld, das dir nicht gehört oder das du für etwas zurücklegst. Ein Topf hat einen
+eigenen Stand aus zugeordneten Buchungen (ganz, als Teilbetrag über „Aufteilen“ oder per Regel) und Einträgen
+von Hand. Gehört das Geld jemand anderem, zählt es nicht in „Dein Geld“, Auswertung und Prognose. Kontostände
+und der Verlauf unter Umsätze zeigen weiterhin, was wirklich auf den Konten liegt.
+
 ## Offen / nächste Schritte
 
 1. Auf dem eigenen Rechner prüfen: Server- und Fenster-Modus teilen sich die Daten, pushTAN bei

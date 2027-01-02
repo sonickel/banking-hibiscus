@@ -59,8 +59,11 @@
 
 <section class="kpis">
     <div class="kpi kpi-hero">
-        <span class="kpi-label">Gesamtsaldo</span>
-        <span class="kpi-value">{{ m.amount(total) }}</span>
+        <span class="kpi-label">{{ money.has_foreign ? 'Dein Geld' : 'Gesamtsaldo' }}</span>
+        <span class="kpi-value">{{ m.amount(money.own) }}</span>
+        {% if money.has_foreign %}<span class="kpi-sub">Auf den Konten {{ m.amount(total) }} · davon für andere {{ m.amount(money.foreign) }}</span>{% endif %}
+        {% if money.reserved > 0 %}<span class="kpi-sub">Frei verfügbar {{ m.amount(money.free) }} · reserviert {{ m.amount(money.reserved) }}</span>{% endif %}
+        {% if money.owed > 0 %}<span class="kpi-sub">Bekommst du noch {{ m.amount(money.owed) }}</span>{% endif %}
         <span class="kpi-sub">{{ accounts|length }} {{ accounts|length == 1 ? 'Konto' : 'Konten' }}{% if loans.loans is not empty %} · Kredite {{ m.amount(-loans.total_balance) }}{% endif %}</span>
     </div>
     <div class="kpi">
@@ -70,7 +73,7 @@
     <div class="kpi">
         <span class="kpi-label">{{ ui.icon('arrowout') }} Ausgänge</span>
         <span class="kpi-value">{{ m.amount(month.expense) }}</span>
-        <span class="kpi-sub">{{ month.count }} Buchungen diesen Monat</span>
+        <span class="kpi-sub">{{ month.count }} Buchungen diesen Monat{{ month_foreign ? ', Beträge ohne Geld für andere' }}</span>
     </div>
 </section>
 
@@ -123,6 +126,13 @@
         </details>
     {% endif %}
 </section>
+
+{% if pots is not empty %}
+<section class="card">
+    <header class="card-head"><h2>Töpfe</h2><a class="link" href="{{ path('app_pots') }}">Verwalten</a></header>
+    {{ include('pots/_list.html.twig') }}
+</section>
+{% endif %}
 
 {% if loans.loans is not empty or loans.unlinked is not empty or bauspar is not empty %}
 <section class="card">

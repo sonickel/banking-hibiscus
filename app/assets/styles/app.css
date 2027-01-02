@@ -228,8 +228,8 @@ body.auth {
         gap: 0; border-top: 1px solid #1e293b;
     }
     .brand, .readonly-badge { display: none; }
-    .nav { flex-direction: row; flex: 1; justify-content: space-around; }
-    .nav a, .logout { flex-direction: column; gap: .15rem; font-size: .66rem; padding: .4rem .2rem; flex: 1; min-width: 0; text-align: center; }
+    .nav { flex-direction: row; flex: 1; min-width: 0; overflow-x: auto; scrollbar-width: none; } /* wischen, wenn nicht alles passt */
+    .nav a, .logout { flex-direction: column; gap: .15rem; font-size: .66rem; padding: .4rem .2rem; flex: 1 0 auto; min-width: 3.4rem; text-align: center; }
     .nav a span, .logout span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; }
     .nav a.active { box-shadow: none; }
     .nav a.nav-wide { display: none; } /* nur einmal nötig, unten ist auf dem Handy kein Platz */
@@ -704,3 +704,25 @@ details > summary { cursor: pointer; }
 .loan-kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: .75rem; margin-bottom: .75rem; }
 .loan-kpis > div { display: flex; flex-direction: column; }
 .loan-kpis strong { font-size: 1.1rem; }
+
+/* ---------- Töpfe ---------- */
+.pot-layout { display: grid; gap: 1.25rem; align-items: start; }
+@media (min-width: 1100px) { .pot-layout { grid-template-columns: minmax(0, 1.8fr) minmax(18rem, 1fr); } }
+.pot-owner { border: 0; margin: 0; padding: 0; display: grid; gap: .5rem; }
+.pot-owner .small, .pot-table .sub, .pot-layout .rule-table .sub { display: block; font-size: .8rem; overflow-wrap: anywhere; }
+.pot-head { display: grid; gap: .2rem; }
+.pot-balance { font-size: 2rem; line-height: 1.2; }
+.pot-table th { text-align: left; font-size: .72rem; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); padding: .35rem .25rem; }
+.pot-table th.num { text-align: right; }
+.pot-table td { vertical-align: top; }
+.pot-date { white-space: nowrap; color: var(--muted); padding-right: .6rem !important; }
+.pot-link { display: flex; flex-wrap: wrap; gap: .2rem .6rem; align-items: baseline; margin-top: .2rem; }
+.pot-from { display: flex; align-items: center; gap: .5rem; font-size: .85rem; white-space: nowrap; }
+.pot-edit > summary { cursor: pointer; }
+.pot-edit[open] > summary { margin-bottom: .9rem; }
+.pot-end { display: flex; align-items: center; justify-content: space-between; margin: 1rem 0 .5rem; }
+.pot-row { margin-top: .6rem; }
+.pot-chip { display: inline-block; max-width: 8rem; margin-left: .3rem; padding: .05rem .5rem; border: 1px solid var(--accent); border-radius: 999px; color: var(--accent); font-size: .72rem; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: middle; }
+.split-row.has-pot { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); padding-bottom: .5rem; border-bottom: 1px solid var(--border); }
+.split-row.has-pot input:last-child { grid-column: auto; }
+@media (max-width: 560px) { .pot-table th:nth-child(4), .pot-table td:nth-child(4) { display: none; } }

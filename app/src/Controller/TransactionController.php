@@ -15,6 +15,8 @@ use App\Category\RuleMatcher;
 use App\Hibiscus\HibiscusReader;
 use App\Hibiscus\Period;
 use App\Hibiscus\TransactionQuery;
+use App\Pot\PotRepository;
+use App\Pot\PotRuleRunner;
 use App\Receipt\ReceiptIngest;
 use App\Receipt\ReceiptRepository;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
@@ -24,8 +26,11 @@ use Symfony\Component\Routing\Attribute\Route;
 
 final class TransactionController extends AbstractController
 {
-    public function __construct(private readonly ReceiptRepository $receipts)
-    {
+    public function __construct(
+        private readonly ReceiptRepository $receipts,
+        private readonly PotRepository $pots,
+        private readonly PotRuleRunner $potRules,
+    ) {
     }
 
     #[Route('/umsaetze', name: 'app_transactions', methods: ['GET'])]
@@ -109,6 +114,7 @@ final class TransactionController extends AbstractController
         return $this->render('transactions/index.html.twig', $flow + [
             'result' => $result,
             'meta' => $meta,
+            'tx_pots' => $this->potNames($ids),
             'receipt_counts' => $this->receipts->countsForTransactions($ids),
             'categories' => $all,
             'category_tree' => $categories->tree(),
@@ -155,6 +161,7 @@ final class TransactionController extends AbstractController
         // Aufteilung: Beträge ohne Vorzeichen eingeben, gespeichert mit dem Vorzeichen des Umsatzes
         $total = abs((float) $t['betrag']);
         $sign = (float) $t['betrag'] < 0 ? -1 : 1;
+        $pots = self::potAllowed($t) ? $this->pots->all() : [];
         $splits = [];
         $sum = 0.0;
         $rows = $request->request->all('splits');
@@ -168,18 +175,30 @@ final class TransactionController extends AbstractController
                 continue;
             }
             $sum += $amount;
-            $splits[] = ['category_id' => $cat, 'amount' => number_format($sign * $amount, 2, '.', ''), 'note' => self::str($row['note'] ?? null, 255)];
+            $pot = isset($row['pot']) && \is_string($row['pot']) && ctype_digit($row['pot']) && isset($pots[(int) $row['pot']]) ? (int) $row['pot'] : null;
+            $splits[] = ['category_id' => $cat, 'pot_id' => $pot, 'amount' => number_format($sign * $amount, 2, '.', ''), 'note' => self::str($row['note'] ?? null, 255)];
         }
         if ($sum > $total + 0.005) {
             return $this->renderDetail($t, $request, $categories, \sprintf('Die Aufteilung (%s €) ist größer als der Umsatz (%s €).',
                 number_format($sum, 2, ',', '.'), number_format($total, 2, ',', '.')), Response::HTTP_UNPROCESSABLE_ENTITY);
         }
 
-        $categories->setManual($id, $categoryId, $note);
+        if ($categoryId === ($categories->metaFor([$id])[$id]['category_id'] ?? null)) {
+            $categories->setNote($id, $note);
+        } else {
+            $categories->setManual($id, $categoryId, $note);
+        }
         $categories->replaceSplits($id, $splits);
+        $potId = (int) $request->request->get('pot');
+        $potId = isset($pots[$potId]) ? $potId : null;
+        if ([] !== $pots && $request->request->has('pot')) {
+            $this->pots->assign($id, $potId);
+        }
 
         $message = 'Gespeichert.';
-        if ($request->request->getBoolean('remember') && null !== $categoryId) {
+        $forCategory = $request->request->getBoolean('remember') && null !== $categoryId;
+        $forPot = $request->request->getBoolean('remember_pot') && null !== $potId && !$pots[$potId]['archived'];
+        if ($forCategory || $forPot) {
             // Bedingungen frei kombinierbar: Empfänger/IBAN, genauer Betrag, Verwendungszweck enthält
             $iban = RuleMatcher::normalizeIban((string) ($t['empfaenger_konto'] ?? ''));
             $name = trim((string) ($t['empfaenger_name'] ?? ''));
@@ -189,8 +208,15 @@ final class TransactionController extends AbstractController
             if ($party || null !== $ruleAmount || '' !== $rulePurpose) {
                 $field = $party ? ('' !== $iban ? 'iban' : 'name') : 'any';
                 $pattern = $party ? ('' !== $iban ? $iban : mb_substr($name, 0, 200)) : '';
-                $categories->addRule($categoryId, $field, $pattern, $sign, $ruleAmount, $rulePurpose);
-                $changed = $categorizer->run(true);
+                $changed = 0;
+                if ($forCategory) {
+                    $categories->addRule($categoryId, $field, $pattern, $sign, $ruleAmount, $rulePurpose);
+                    $changed += max(0, $categorizer->run(true));
+                }
+                if ($forPot) {
+                    $this->pots->addRule($potId, $field, $pattern, $sign, $ruleAmount, $rulePurpose, new \DateTimeImmutable((string) $t['datum']));
+                    $changed += $this->potRules->run(true);
+                }
                 $message = \sprintf('Gespeichert. Regel gemerkt%s.', $changed > 0 ? \sprintf(', %d weitere Umsätze zugeordnet', $changed) : '');
             }
         }
@@ -204,16 +230,60 @@ final class TransactionController extends AbstractController
         return $this->renderDetail($hibiscus->transaction($id) ?? $t, $request, $categories, $message);
     }
 
+    /**
+     * Töpfe gibt es nur für gebuchte Euro-Umsätze auf normalen Konten: Nur die stecken im Gesamtsaldo.
+     *
+     * @param array<string, mixed> $t
+     */
+    private static function potAllowed(array $t): bool
+    {
+        $type = (int) ($t['konto_acctype'] ?? 0);
+
+        return 0 === ((int) ($t['flags'] ?? 0) & HibiscusReader::UMSATZ_FLAG_NOTBOOKED) && 'EUR' === ($t['waehrung'] ?: 'EUR')
+            && !($type >= 40 && $type < 50) && !($type >= 70 && $type < 80);
+    }
+
+    /**
+     * @param list<int> $ids
+     *
+     * @return array<int, list<string>> Umsatz-ID => Namen der Töpfe
+     */
+    private function potNames(array $ids): array
+    {
+        if ([] === $all = $this->pots->all()) {
+            return [];
+        }
+        $this->potRules->run();
+        $assigned = $this->pots->assignments();
+        $splits = $this->pots->splits();
+        $out = [];
+        foreach ($ids as $id) {
+            foreach (array_unique(array_filter([$assigned[$id]['pot_id'] ?? null, ...array_column($splits[$id] ?? [], 'pot_id')])) as $pot) {
+                $out[$id][] = $all[$pot]['name'];
+            }
+        }
+
+        return $out;
+    }
+
     /** @param array<string, mixed> $t */
     private function renderDetail(array $t, Request $request, CategoryRepository $categories, ?string $message = null, int $status = 200): Response
     {
         $id = (int) $t['id'];
         $all = $categories->all();
+        $this->potRules->run();
+        $assigned = $this->pots->assignments()[$id] ?? null;
+        $pot = $assigned['pot_id'] ?? null;
+        $splits = $categories->splits($id);
         $partial = 'fragment' === $request->headers->get('X-Banking-Request');
         $response = $this->render($partial ? 'transactions/_detail.html.twig' : 'transactions/detail.html.twig', [
             't' => $t,
             'meta' => $categories->metaFor([$id])[$id] ?? null,
-            'splits' => $categories->splits($id),
+            'splits' => $splits,
+            'pots' => self::potAllowed($t) ? array_filter($this->pots->all(), static fn (array $p) => !$p['archived'] || $p['id'] === $pot || \in_array($p['id'], array_column($splits, 'pot_id'), true)) : [],
+            'pot' => $pot,
+            'pot_by_rule' => 'rule' === ($assigned['source'] ?? null),
+            'pot_names' => $this->potNames([$id])[$id] ?? [],
             'receipts' => $this->receipts->forTransaction($id),
             'kinds' => ReceiptIngest::KINDS,
             'categories' => $all,

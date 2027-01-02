@@ -10,6 +10,7 @@ use App\Category\DefaultCategories;
 use App\Category\RuleMatcher;
 use App\Hibiscus\HibiscusReader;
 use App\Loan\LoanOverview;
+use App\Pot\PotLedger;
 
 /**
  * Prognose für die nächsten 12 Monate: erkannte wiederkehrende Zahlungen (ohne ignorierte),
@@ -27,6 +28,7 @@ final class ForecastBuilder
         private readonly Categorizer $categorizer,
         private readonly ForecastRepository $repo,
         private readonly LoanOverview $loans,
+        private readonly PotLedger $pots,
     ) {
     }
 
@@ -46,11 +48,16 @@ final class ForecastBuilder
         $ownTransfer = array_flip(array_map([RuleMatcher::class, 'normalizeIban'], $own['transfer']));
         $ownLoan = array_flip(array_map([RuleMatcher::class, 'normalizeIban'], $own['loan']));
 
-        // Umbuchungen zwischen eigenen Konten zählen nicht
+        // Umbuchungen zwischen eigenen Konten zählen nicht, ebenso Geld anderer Personen (Töpfe)
+        $foreign = $this->pots->foreignByTransaction();
         $tx = [];
         foreach ($this->hibiscus->transactionsSince($today->modify('first day of this month')->modify('-'.self::HISTORY_MONTHS.' months')) as $t) {
             $cat = $assign[$t['id']]['category_id'] ?? null;
             if (DefaultCategories::TRANSFER === $cat || isset($ownTransfer[RuleMatcher::normalizeIban((string) $t['empfaenger_konto'])])) {
+                continue;
+            }
+            $t['betrag'] = round($t['betrag'] - ($foreign[$t['id']] ?? 0.0), 2);
+            if (abs($t['betrag']) < 0.005) {
                 continue;
             }
             $t['category_id'] = $cat;
@@ -96,7 +103,8 @@ final class ForecastBuilder
         $otherMonthly = round($other / self::OTHER_MONTHS, 2);
 
         $planned = $this->repo->planned();
-        $balance = $this->currentBalance();
+        $money = PotLedger::summary($this->currentBalance(), $this->pots->pots());
+        $balance = $money['own'];
         $months = [];
         $monthStart = $today->modify('first day of this month');
         for ($m = 0; $m < self::MONTHS; ++$m) {
@@ -135,7 +143,8 @@ final class ForecastBuilder
 
         return [
             'today' => $today,
-            'start_balance' => $this->currentBalance(),
+            'start_balance' => $money['own'],
+            'foreign_balance' => $money['foreign'],
             'months' => $months,
             'series' => $series,
             'planned' => $planned,
@@ -149,7 +158,7 @@ final class ForecastBuilder
                 'income' => round(array_sum(array_column($months, 'income')), 2),
                 'expense' => round(array_sum(array_column($months, 'fixed')) + array_sum(array_column($months, 'other')), 2),
                 'net' => round(array_sum(array_column($months, 'net')), 2),
-                'end_balance' => [] !== $months ? $months[\count($months) - 1]['balance'] : $this->currentBalance(),
+                'end_balance' => [] !== $months ? $months[\count($months) - 1]['balance'] : $money['own'],
             ],
             'chart' => self::chart($months),
         ];

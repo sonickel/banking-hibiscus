@@ -226,21 +226,30 @@ final class CategoryRepository
         );
     }
 
-    /** @return list<array{id: int, category_id: ?int, amount: string, note: ?string}> */
+    /** Nur die Notiz ändern; woher die Kategorie kommt (Regel, Beleg, Hand), bleibt. */
+    public function setNote(int $umsatzId, ?string $note): void
+    {
+        $this->connection->executeStatement(
+            'INSERT INTO tx_meta (umsatz_id, note, updated_at) VALUES (?, ?, NOW()) ON DUPLICATE KEY UPDATE note = VALUES(note), updated_at = VALUES(updated_at)',
+            [$umsatzId, $note],
+        );
+    }
+
+    /** @return list<array{id: int, category_id: ?int, pot_id: ?int, amount: string, note: ?string}> */
     public function splits(int $umsatzId): array
     {
         return array_map(static fn (array $r) => ['id' => (int) $r['id'], 'category_id' => null === $r['category_id'] ? null : (int) $r['category_id'],
-            'amount' => (string) $r['amount'], 'note' => $r['note']],
-            $this->connection->fetchAllAssociative('SELECT id, category_id, amount, note FROM tx_split WHERE umsatz_id = ? ORDER BY id', [$umsatzId]));
+            'pot_id' => null === $r['pot_id'] ? null : (int) $r['pot_id'], 'amount' => (string) $r['amount'], 'note' => $r['note']],
+            $this->connection->fetchAllAssociative('SELECT id, category_id, pot_id, amount, note FROM tx_split WHERE umsatz_id = ? ORDER BY id', [$umsatzId]));
     }
 
-    /** @param list<array{category_id: ?int, amount: string, note: ?string}> $splits */
+    /** @param list<array{category_id: ?int, pot_id: ?int, amount: string, note: ?string}> $splits */
     public function replaceSplits(int $umsatzId, array $splits): void
     {
         $this->connection->transactional(function (Connection $c) use ($umsatzId, $splits): void {
             $c->delete('tx_split', ['umsatz_id' => $umsatzId]);
             foreach ($splits as $s) {
-                $c->insert('tx_split', ['umsatz_id' => $umsatzId, 'category_id' => $s['category_id'], 'amount' => $s['amount'], 'note' => $s['note']]);
+                $c->insert('tx_split', ['umsatz_id' => $umsatzId, 'category_id' => $s['category_id'], 'pot_id' => $s['pot_id'], 'amount' => $s['amount'], 'note' => $s['note']]);
             }
         });
     }

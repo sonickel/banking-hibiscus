@@ -9,6 +9,7 @@ use App\Account\AccountNameRepository;
 use App\Hibiscus\HibiscusReader;
 use App\Loan\BausparOverview;
 use App\Loan\LoanOverview;
+use App\Pot\PotLedger;
 use App\Sync\SyncSnapshot;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
@@ -20,7 +21,7 @@ final class DashboardController extends AbstractController
     private const MONTHS = ['Januar', 'Februar', 'März', 'April', 'Mai', 'Juni', 'Juli', 'August', 'September', 'Oktober', 'November', 'Dezember'];
 
     #[Route('/', name: 'app_dashboard', methods: ['GET'])]
-    public function index(HibiscusReader $hibiscus, BankModeService $bankMode, LoanOverview $loans, SyncSnapshot $snapshot, BausparOverview $bauspar): Response
+    public function index(HibiscusReader $hibiscus, BankModeService $bankMode, LoanOverview $loans, SyncSnapshot $snapshot, BausparOverview $bauspar, PotLedger $ledger): Response
     {
         if (!$hibiscus->isAvailable()) {
             return $this->render('dashboard/unavailable.html.twig', ['mode' => $bankMode->current()]);
@@ -41,12 +42,23 @@ final class DashboardController extends AbstractController
 
         $sync = $hibiscus->lastSyncByAccount();
 
+        // Geld anderer Personen ist weder mein Saldo noch meine Ein- oder Ausgabe
+        $pots = $ledger->pots();
+        $now = new \DateTimeImmutable();
+        $month = $hibiscus->monthSummary($now);
+        $foreign = $ledger->foreignFlows($now->modify('first day of this month'), $now->modify('last day of this month'));
+        $month['income'] -= $foreign['income'];
+        $month['expense'] -= $foreign['expense'];
+
         return $this->render('dashboard/index.html.twig', [
             'accounts' => $accounts,
             'loans' => $loanData,
             'bauspar' => $bauspar->build(),
             'total' => $total,
-            'month' => $hibiscus->monthSummary(new \DateTimeImmutable()),
+            'pots' => array_filter($pots, static fn (array $p) => !$p['archived'] || abs($p['balance']) >= 0.005),
+            'money' => PotLedger::summary($total, $pots),
+            'month' => $month,
+            'month_foreign' => 0.0 !== $foreign['income'] || 0.0 !== $foreign['expense'],
             'month_label' => self::MONTHS[(int) date('n') - 1],
             'latest' => $hibiscus->latestTransactions(8),
             'sync' => $sync,
