@@ -1,0 +1,58 @@
+{# Nur für das PDF (dompdf): Styles im Dokument, keine externen Dateien. Die Notiz des Topfs ist privat und fehlt hier. #}
+{% macro eur(v, signed = false) %}{{ signed and v > 0 ? '+' }}{{ (v == 0 ? 0 : v)|number_format(2, ',', '.')|replace({'-': '−'}) }}&nbsp;€{% endmacro %}
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<title>{{ pot.name }}</title>
+<style>
+    @page { margin: 18mm 18mm 20mm; }
+    body { font-family: 'DejaVu Sans'; font-size: 9pt; color: #141a23; }
+    h1 { font-size: 17pt; margin: 0 0 1mm; }
+    .muted { color: #677283; }
+    table { width: 100%; border-collapse: collapse; }
+    .sums { margin: 7mm 0; }
+    .sums td { width: 25%; padding: 3mm; background: #f1f5f4; vertical-align: top; }
+    .sums span { display: block; font-size: 7.5pt; color: #677283; }
+    .sums strong { font-size: 11pt; }
+    .rows th { text-align: left; font-size: 7.5pt; color: #677283; border-bottom: 1px solid #141a23; padding: 1.5mm 1mm; }
+    .rows td { border-bottom: 1px solid #e3e6eb; padding: 1.8mm 1mm; vertical-align: top; }
+    .rows tr { page-break-inside: avoid; }
+    .rows .num { text-align: right; white-space: nowrap; }
+    .rows .date { white-space: nowrap; width: 20mm; }
+    .rows .sub { font-size: 7.5pt; color: #677283; word-wrap: break-word; }
+    .rows .total td { border-bottom: 0; border-top: 1px solid #141a23; font-weight: bold; }
+</style>
+</head>
+<body>
+    <h1>{{ pot.name }}</h1>
+    <div class="muted">{% if from and to %}{{ from|date('d.m.Y') }} bis {{ to|date('d.m.Y') }}{% elseif from %}ab {{ from|date('d.m.Y') }}{% elseif to %}bis {{ to|date('d.m.Y') }}{% else %}Alle Einträge{% endif %} · erstellt am {{ 'now'|date('d.m.Y') }}</div>
+
+    <table class="sums"><tr>
+        <td><span>Stand am Anfang</span><strong>{{ _self.eur(opening) }}</strong></td>
+        <td><span>Eingänge</span><strong>{{ _self.eur(income, true) }}</strong></td>
+        <td><span>Ausgänge</span><strong>{{ _self.eur(expense) }}</strong></td>
+        <td><span>Stand am Ende</span><strong>{{ _self.eur(closing) }}</strong></td>
+    </tr></table>
+
+    {% if rows is empty %}
+        <p class="muted">Keine Einträge in diesem Zeitraum.</p>
+    {% else %}
+    <table class="rows">
+        <thead><tr><th>Datum</th><th>Was</th><th class="num">Betrag</th><th class="num">Stand</th></tr></thead>
+        <tbody>
+        {% for r in rows %}
+            <tr>
+                <td class="date">{{ r.date|date('d.m.Y') }}</td>
+                <td>{{ r.name }}{% if r.partial %} <span class="muted">(Teilbetrag)</span>{% endif %}
+                    {% if with_purpose and r.text %}<div class="sub">{{ r.text|length > 200 ? r.text|slice(0, 199) ~ '…' : r.text }}</div>{% endif %}</td>
+                <td class="num">{{ _self.eur(r.amount, true) }}</td>
+                <td class="num">{{ _self.eur(r.balance) }}</td>
+            </tr>
+        {% endfor %}
+            <tr class="total"><td></td><td>Stand am Ende</td><td></td><td class="num">{{ _self.eur(closing) }}</td></tr>
+        </tbody>
+    </table>
+    {% endif %}
+</body>
+</html>

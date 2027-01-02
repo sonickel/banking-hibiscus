@@ -9,10 +9,13 @@ use App\Hibiscus\HibiscusReader;
 use App\Pot\PotLedger;
 use App\Pot\PotRepository;
 use App\Pot\PotRuleRunner;
+use App\Pot\PotStatement;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\HttpFoundation\ResponseHeaderBag;
 use Symfony\Component\Routing\Attribute\Route;
+use Symfony\Component\String\Slugger\AsciiSlugger;
 
 /** Töpfe: Geld für andere Personen oder für einen Zweck, mit eigenem Stand. Ändert nie etwas bei der Bank. */
 #[Route('/toepfe')]
@@ -60,6 +63,30 @@ final class PotController extends AbstractController
             'rules' => $this->pots->rules($id),
             'fields' => CategoryController::FIELDS,
         ]);
+    }
+
+    #[Route('/{id}/auszug.pdf', name: 'app_pot_pdf', requirements: ['id' => '\d{1,9}'], methods: ['GET'])]
+    public function statement(int $id, Request $request, HibiscusReader $hibiscus, PotLedger $ledger, PotStatement $statement): Response
+    {
+        if (!$hibiscus->isAvailable()) {
+            return $this->redirectToRoute('app_dashboard');
+        }
+        $pot = $this->pots->all()[$id] ?? throw $this->createNotFoundException();
+        $from = self::date($request->query->get('von'));
+        $to = self::date($request->query->get('bis'));
+        if (null !== $from && null !== $to && $from > $to) {
+            return $this->fail('Das Startdatum liegt nach dem Enddatum.', $id);
+        }
+        $rows = $ledger->rows($id);
+        if (\count(PotStatement::period($rows, $from, $to)['rows']) > PotStatement::MAX_ROWS) {
+            return $this->fail(\sprintf('Das sind mehr als %d Einträge. Bitte wähle einen kürzeren Zeitraum, zum Beispiel ein Jahr.', PotStatement::MAX_ROWS), $id);
+        }
+        $name = \sprintf('Auszug-%s-%s.pdf', (new AsciiSlugger('de'))->slug($pot['name'])->toString() ?: 'Topf', ($to ?? new \DateTimeImmutable())->format('Y-m-d'));
+        $response = new Response($statement->pdf($pot, $rows, $from, $to, $request->query->getBoolean('zweck')), 200,
+            ['Content-Type' => 'application/pdf', 'Cache-Control' => 'no-store, private']);
+        $response->headers->set('Content-Disposition', $response->headers->makeDisposition(ResponseHeaderBag::DISPOSITION_ATTACHMENT, $name));
+
+        return $response;
     }
 
     #[Route('/{id}/bearbeiten', name: 'app_pot_update', requirements: ['id' => '\d{1,9}'], methods: ['POST'])]

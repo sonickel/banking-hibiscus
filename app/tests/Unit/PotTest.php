@@ -7,6 +7,7 @@ namespace App\Tests\Unit;
 use App\Category\TxParts;
 use App\Pot\PotLedger;
 use App\Pot\PotRuleRunner;
+use App\Pot\PotStatement;
 use PHPUnit\Framework\TestCase;
 
 final class PotTest extends TestCase
@@ -46,6 +47,16 @@ final class PotTest extends TestCase
         $s = PotLedger::summary(1234.56, []);
         self::assertSame(1234.56, $s['own']);
         self::assertFalse($s['has_foreign']);
+    }
+
+    public function testStatementCarriesEarlierRowsIntoTheOpeningBalance(): void
+    {
+        $rows = [['date' => '2026-11-30', 'amount' => 300.0], ['date' => '2026-12-01', 'amount' => 150.1], ['date' => '2026-12-31', 'amount' => -35.2], ['date' => '2027-01-01', 'amount' => 9.0]];
+        $s = PotStatement::period($rows, new \DateTimeImmutable('2026-12-01'), new \DateTimeImmutable('2026-12-31'));
+
+        self::assertSame([300.0, 150.1, -35.2, 414.9], [$s['opening'], $s['income'], $s['expense'], $s['closing']]);
+        self::assertCount(2, $s['rows']);
+        self::assertSame(423.9, PotStatement::period($rows, null, null)['closing']);
     }
 
     public function testRuleAppliesOnlyFromItsStartDate(): void

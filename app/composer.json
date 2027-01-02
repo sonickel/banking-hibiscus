@@ -11,6 +11,7 @@
         "doctrine/doctrine-bundle": "^3.4",
         "doctrine/doctrine-migrations-bundle": "^4.0",
         "doctrine/orm": "^3.8",
+        "dompdf/dompdf": "^3.1",
         "scheb/2fa-bundle": "^8.11",
         "scheb/2fa-totp": "^8.11",
         "symfony/asset": "8.2.*",
