@@ -726,3 +726,5 @@ details > summary { cursor: pointer; }
 .split-row.has-pot { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); padding-bottom: .5rem; border-bottom: 1px solid var(--border); }
 .split-row.has-pot input:last-child { grid-column: auto; }
 @media (max-width: 560px) { .pot-table th:nth-child(4), .pot-table td:nth-child(4) { display: none; } }
+.pot-range { display: grid; gap: .6rem; grid-template-columns: 1fr 1fr; }
+.pot-range .input { min-width: 0; width: 100%; }

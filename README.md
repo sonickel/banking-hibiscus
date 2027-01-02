@@ -160,7 +160,8 @@ Detailbereich der Umsätze und unter **Belege**; die Umsatzsuche findet auch Art
 Unter **Töpfe** verwaltest du Geld, das dir nicht gehört oder das du für etwas zurücklegst. Ein Topf hat einen
 eigenen Stand aus zugeordneten Buchungen (ganz, als Teilbetrag über „Aufteilen“ oder per Regel) und Einträgen
 von Hand. Gehört das Geld jemand anderem, zählt es nicht in „Dein Geld“, Auswertung und Prognose. Kontostände
-und der Verlauf unter Umsätze zeigen weiterhin, was wirklich auf den Konten liegt.
+und der Verlauf unter Umsätze zeigen weiterhin, was wirklich auf den Konten liegt. Auf der Seite eines Topfs gibt es
+einen Auszug als PDF, auf Wunsch nur für einen Zeitraum.
 
 ## Offen / nächste Schritte
 

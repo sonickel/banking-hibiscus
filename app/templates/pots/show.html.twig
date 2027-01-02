@@ -75,6 +75,21 @@
 </div>
 
 <div>
+    {% if rows is not empty %}
+    <section class="card">
+        <header class="card-head"><h2>Auszug als PDF</h2></header>
+        <form class="loan-form" method="get" action="{{ path('app_pot_pdf', {id: pot.id}) }}">
+            <div class="pot-range">
+                <label class="form-row"><span class="form-label">Von</span><input class="input" type="date" name="von"></label>
+                <label class="form-row"><span class="form-label">Bis</span><input class="input" type="date" name="bis"></label>
+            </div>
+            <label class="check-row"><input type="checkbox" name="zweck" value="1"> <span>Verwendungszweck der Bankbuchungen mit ausgeben</span></label>
+            <p class="muted small">Ohne Datum kommt alles in den Auszug. Deine Notiz zum Topf und deine Kontostände stehen nicht darin.</p>
+            <div class="form-actions"><button class="btn btn-primary btn-sm" type="submit">PDF herunterladen</button></div>
+        </form>
+    </section>
+    {% endif %}
+
     {% if not pot.archived %}
     <section class="card">
         <header class="card-head"><h2>Automatisch zuordnen</h2></header>
