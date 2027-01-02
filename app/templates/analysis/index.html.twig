@@ -2,7 +2,7 @@
 {% import '_money.html.twig' as m %}
 {% block title %}Auswertung{% endblock %}
 {% block heading %}Auswertung{% endblock %}
-{% block subheading %}<p class="muted">Wofür das Geld ausgegeben wurde{% if from %}, {{ from|date('d.m.Y') }} bis {{ (to ?? 'today')|date('d.m.Y') }}{% endif %}. Umbuchungen und Sparen zählen nicht mit, Erstattungen werden abgezogen.</p>{% endblock %}
+{% block subheading %}<p class="muted">Wofür das Geld ausgegeben wurde{% if from %}, {{ from|date('d.m.Y') }} bis {{ (to ?? 'today')|date('d.m.Y') }}{% endif %}. Umbuchungen und Sparen zählen nicht mit, Erstattungen werden abgezogen. Geld für andere (Töpfe) bleibt außen vor.</p>{% endblock %}
 
 {% block content %}
 <form class="toolbar" method="get" data-autosubmit>

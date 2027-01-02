@@ -174,6 +174,7 @@ document.addEventListener('DOMContentLoaded', () => {
             return;
         }
         wireSplits(form);
+        form.querySelector('[data-autosave-plain]')?.addEventListener('change', () => form.requestSubmit());
         form.addEventListener('submit', async (e) => {
             e.preventDefault();
             const row = rows[active];
@@ -189,7 +190,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 if (row) { cache.set(row.dataset.detailUrl, html); }
                 render(html);
                 if (res.ok && row) { updateRow(row, form); }
-                if (res.ok && form.querySelector('[name=remember]')?.checked) {
+                if (res.ok && form.querySelector('[name=remember]:checked, [name=remember_pot]:checked')) {
                     cache.clear(); // andere Umsätze können jetzt eine neue Kategorie haben
                 }
             } catch (err) {
@@ -213,10 +214,15 @@ document.addEventListener('DOMContentLoaded', () => {
             chip.className = `cat-chip cat-g-${group}`;
             chip.textContent = opt.textContent.replace(/ \(allgemein\)$/, '');
             chip.title = 'von Hand';
-        } else {
-            return;
         }
-        cell.append(chip);
+        if (chip.textContent) { cell.append(chip); }
+        JSON.parse(art.dataset.pots || '[]').forEach((name) => {
+            const pot = document.createElement('span');
+            pot.className = 'pot-chip';
+            pot.title = 'Topf';
+            pot.textContent = name;
+            cell.append(pot);
+        });
     };
     const fmtNum = new Intl.NumberFormat('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
     const wireSplits = (form) => {
@@ -233,7 +239,7 @@ document.addEventListener('DOMContentLoaded', () => {
             const used = Array.from(box.querySelectorAll('.amount-input')).reduce((s, i) => s + parse(i.value), 0);
             if (used === 0) { rest.textContent = ''; return; }
             const left = total - used;
-            rest.textContent = left < 0 ? `${fmtNum.format(-left / 100)} € zu viel` : `Rest ${fmtNum.format(left / 100)} € in der Kategorie oben`;
+            rest.textContent = left < 0 ? `${fmtNum.format(-left / 100)} € zu viel` : `Rest ${fmtNum.format(left / 100)} € bleibt bei der Zuordnung oben`;
             rest.classList.toggle('neg', left < 0);
         };
         box.addEventListener('input', recalc);
@@ -705,6 +711,15 @@ document.addEventListener('DOMContentLoaded', () => {
     window.fetch = (...args) => { reset(); return origFetch(...args); };
     reset();
 })();
+
+// Handy: den aktiven Menüpunkt in der wischbaren Leiste unten sichtbar machen
+document.addEventListener('DOMContentLoaded', () => {
+    const nav = document.querySelector('.nav');
+    const active = nav?.querySelector('a.active');
+    if (active && nav.scrollWidth > nav.clientWidth) {
+        nav.scrollLeft = active.offsetLeft - nav.offsetLeft - (nav.clientWidth - active.offsetWidth) / 2;
+    }
+});
 
 // Löschen nur nach Rückfrage (Formulare mit data-confirm)
 document.addEventListener('submit', (e) => {

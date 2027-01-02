@@ -1,0 +1,137 @@
+{% extends 'layout.html.twig' %}
+{% import '_money.html.twig' as m %}
+{% set token = csrf_token('pot') %}
+{% block title %}{{ pot.name }}{% endblock %}
+{% block heading %}{{ pot.name }}{% endblock %}
+{% block subheading %}<p class="muted">{{ pot.is_foreign ? 'Gehört jemand anderem' : 'Deins, aber reserviert' }}{% if pot.archived %} · archiviert{% endif %}{% if pot.note %} · {{ pot.note }}{% endif %}</p>{% endblock %}
+{% block actions %}<a class="btn btn-ghost btn-sm" href="{{ path('app_pots') }}">Alle Töpfe</a>{% endblock %}
+
+{% block content %}
+<div class="pot-layout">
+<div>
+    <section class="card pot-head">
+        <span class="kpi-label">{{ pot.balance < 0 ? (pot.is_foreign ? 'Ausgelegt, bekommst du noch' : 'Überzogen') : 'Stand' }}</span>
+        <strong class="pot-balance">{{ m.amount(pot.is_foreign ? pot.balance|abs : pot.balance) }}</strong>
+    </section>
+
+    {% if not pot.archived %}
+    <section class="card">
+        <header class="card-head"><h2>Von Hand eintragen</h2></header>
+        <form class="rule-form" method="post" action="{{ path('app_pot_entry', {id: pot.id}) }}">
+            <input type="hidden" name="_csrf_token" value="{{ token }}">
+            <input class="input" type="date" name="date" required value="{{ 'now'|date('Y-m-d') }}" aria-label="Datum">
+            <select class="input" name="direction" aria-label="Richtung"><option value="in">kommt rein</option><option value="out">geht raus</option></select>
+            <input class="input" name="amount" inputmode="decimal" required placeholder="Betrag, z. B. 50,00" aria-label="Betrag">
+            <input class="input" name="text" maxlength="200" required placeholder="Wofür? z. B. Bar gegeben" aria-label="Text">
+            <button class="btn btn-primary btn-sm" type="submit">Eintragen</button>
+        </form>
+        <p class="muted small">Für alles ohne Bankbuchung, zum Beispiel Bargeld oder den Anfangsbestand. Bankbuchungen ordnest du unter <a href="{{ path('app_transactions') }}">Umsätze</a> in den Details zu, auch mit einem Teilbetrag.</p>
+    </section>
+    {% endif %}
+
+    <section class="card">
+        <header class="card-head"><h2>Verlauf</h2><span class="muted">{{ rows|length }} {{ rows|length == 1 ? 'Eintrag' : 'Einträge' }}</span></header>
+        {% if missing > 0 %}<div class="flash flash-error" role="alert">{{ missing == 1 ? 'Eine zugeordnete Buchung gibt' : missing ~ ' zugeordnete Buchungen gibt' }} es in den Bankdaten nicht mehr. Sie {{ missing == 1 ? 'zählt' : 'zählen' }} hier nicht mit, bitte prüfe den Stand.</div>{% endif %}
+        {% if rows is empty %}
+            <p class="muted">Noch nichts im Topf.</p>
+        {% else %}
+        <table class="rule-table pot-table">
+            <thead><tr><th>Datum</th><th>Was</th><th class="num">Betrag</th><th class="num">Stand</th><th></th></tr></thead>
+            <tbody>
+            {% for r in rows %}
+                {% set tip = r.umsatz_id is null ? (suggestions[r.entry_id] ?? null) : null %}
+                <tr>
+                    <td class="pot-date"><time datetime="{{ r.date }}">{{ r.date|date('d.m.y') }}</time></td>
+                    <td class="pot-what">
+                        {% if r.umsatz_id %}<a href="{{ path('app_transaction_detail', {id: r.umsatz_id}) }}"><strong>{{ r.name }}</strong></a>{% else %}<strong>{{ r.name }}</strong>{% endif %}
+                        <span class="sub muted">{{ r.umsatz_id ? (r.partial ? 'Bank, Teilbetrag' : 'Bank') : 'von Hand' }}{% if r.text %} · {{ r.text|length > 90 ? r.text|slice(0, 89) ~ '…' : r.text }}{% endif %}</span>
+                        {% if r.linked_text %}
+                            <form class="pot-link" method="post" action="{{ path('app_pot_entry_link', {id: pot.id, entry: r.entry_id}) }}">
+                                <input type="hidden" name="_csrf_token" value="{{ token }}">
+                                <span class="muted small">verknüpft mit deinem Eintrag „{{ r.linked_text }}“</span>
+                                <button class="link-btn" name="action" value="loesen">lösen</button>
+                            </form>
+                        {% elseif tip %}
+                            <form class="pot-link" method="post" action="{{ path('app_pot_entry_link', {id: pot.id, entry: r.entry_id}) }}">
+                                <input type="hidden" name="_csrf_token" value="{{ token }}"><input type="hidden" name="umsatz" value="{{ tip.id }}">
+                                <span class="small">Ist das die Buchung vom {{ tip.datum|date('d.m.') }}, {{ tip.empfaenger_name ?: (tip.art ?: 'ohne Namen') }}?</span>
+                                <button class="link-btn" type="submit">Ja, verknüpfen</button>
+                            </form>
+                        {% endif %}
+                    </td>
+                    <td class="num">{{ m.amount(r.amount, 'EUR', true) }}</td>
+                    <td class="num muted">{{ m.amount(r.balance) }}</td>
+                    <td class="col-action">{% if r.umsatz_id is null %}
+                        <form method="post" action="{{ path('app_pot_entry_delete', {id: pot.id, entry: r.entry_id}) }}" data-confirm="Eintrag „{{ r.name }}“ löschen?">
+                            <input type="hidden" name="_csrf_token" value="{{ token }}">
+                            <button class="icon-btn" type="submit" title="Eintrag löschen" aria-label="Eintrag löschen">×</button>
+                        </form>{% endif %}</td>
+                </tr>
+            {% endfor %}
+            </tbody>
+        </table>
+        {% endif %}
+    </section>
+</div>
+
+<div>
+    {% if not pot.archived %}
+    <section class="card">
+        <header class="card-head"><h2>Automatisch zuordnen</h2></header>
+        {% if rules is not empty %}
+            <table class="rule-table"><tbody>
+            {% for r in rules %}
+                <tr>
+                    <td>{%- if r.pattern %}{{ fields[r.field] ?? r.field }} <strong class="{{ r.field == 'iban' ? 'mono' }}">{{ r.pattern }}</strong>{% endif -%}
+                        {%- if r.amount is not null %}{{ r.pattern ? ' · ' }}Betrag <strong>{{ r.amount|number_format(2, ',', '.') }} €</strong>{% endif -%}
+                        {%- if r.purpose_contains %}{{ r.pattern or r.amount is not null ? ' · ' }}Zweck enthält <strong>{{ r.purpose_contains }}</strong>{% endif %}
+                        <span class="sub muted">{{ r.direction < 0 ? 'Ausgänge' : (r.direction > 0 ? 'Eingänge' : 'Ein- und Ausgänge') }} ab {{ r.valid_from|date('d.m.Y') }}</span>
+                        <form class="pot-link" method="post" action="{{ path('app_pot_rule_remove', {id: pot.id, rule: r.id}) }}">
+                            <input type="hidden" name="_csrf_token" value="{{ token }}">
+                            <button class="link-btn" name="action" value="beenden" title="Bisherige Buchungen bleiben im Topf">beenden</button>
+                            <button class="link-btn" name="action" value="loeschen" title="Auch die bisherigen Buchungen dieser Regel aus dem Topf nehmen">löschen samt Zuordnungen</button>
+                        </form></td>
+                </tr>
+            {% endfor %}
+            </tbody></table>
+        {% endif %}
+        <details class="rename" {{ rules is empty ? 'open' }}>
+            <summary>Neue Regel</summary>
+            <form class="rule-form" method="post" action="{{ path('app_pot_rule', {id: pot.id}) }}">
+                <input type="hidden" name="_csrf_token" value="{{ token }}">
+                <select class="input" name="field" aria-label="Feld">{% for key, label in fields %}<option value="{{ key }}">{{ label }}</option>{% endfor %}</select>
+                <input class="input" name="pattern" maxlength="200" placeholder="Name, Text oder IBAN" aria-label="Suchbegriff">
+                <input class="input" name="amount" inputmode="decimal" placeholder="Betrag genau (optional)" aria-label="Betrag genau">
+                <input class="input" name="purpose" maxlength="200" placeholder="Zweck enthält (optional)" aria-label="Verwendungszweck enthält">
+                <select class="input" name="direction" aria-label="Richtung"><option value="0">Ein- und Ausgänge</option><option value="-1">nur Ausgänge</option><option value="1">nur Eingänge</option></select>
+                <label class="pot-from">gilt ab <input class="input" type="date" name="valid_from" required value="{{ 'now'|date('Y-m-d') }}"></label>
+                <button class="btn btn-primary btn-sm" type="submit">Regel speichern</button>
+            </form>
+        </details>
+    </section>
+    {% endif %}
+
+    <section class="card">
+        <details class="pot-edit">
+            <summary><strong>Topf bearbeiten</strong></summary>
+            <form class="loan-form" method="post" action="{{ path('app_pot_update', {id: pot.id}) }}">
+                <input type="hidden" name="_csrf_token" value="{{ token }}">
+                {{ include('pots/_fields.html.twig') }}
+                <div class="form-actions"><button class="btn btn-primary btn-sm" type="submit">Speichern</button></div>
+            </form>
+            <div class="pot-end">
+                <form method="post" action="{{ path('app_pot_archive', {id: pot.id}) }}">
+                    <input type="hidden" name="_csrf_token" value="{{ token }}">
+                    <button class="btn btn-ghost btn-sm" type="submit">{{ pot.archived ? 'Wieder aktivieren' : 'Archivieren' }}</button>
+                </form>
+                <form method="post" action="{{ path('app_pot_delete', {id: pot.id}) }}" data-confirm="Topf „{{ pot.name }}“ mit allen Einträgen von Hand löschen? Die Bankbuchungen bleiben, zählen dann aber wieder als deine.">
+                    <input type="hidden" name="_csrf_token" value="{{ token }}">
+                    <button class="link-btn" type="submit">Topf löschen</button>
+                </form>
+            </div>
+            <p class="muted small">Archivieren geht bei Stand 0,00 €. Dabei enden die Regeln, und alte Buchungen zählen weiterhin {{ pot.is_foreign ? 'nicht als deine' : 'wie bisher' }}.</p>
+        </details>
+    </section>
+</div>
+</div>
+{% endblock %}

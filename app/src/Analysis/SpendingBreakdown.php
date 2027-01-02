@@ -6,13 +6,15 @@ namespace App\Analysis;
 
 use App\Category\CategoryRepository;
 use App\Category\DefaultCategories;
+use App\Category\TxParts;
 use App\Hibiscus\HibiscusReader;
-use Doctrine\DBAL\Connection;
+use App\Pot\PotRepository;
+use App\Pot\PotRuleRunner;
 
 /**
  * Ausgaben je Ober- bzw. Unterkategorie in einem Zeitraum (für das Tortendiagramm).
  * Aufgeteilte Buchungen zählen mit ihren Teilbeträgen. Umbuchungen und Sparen zählen nicht als Ausgabe,
- * Erstattungen in einer Ausgabenkategorie mindern sie.
+ * Erstattungen in einer Ausgabenkategorie mindern sie. Was in einem Topf für andere liegt, zählt nicht.
  */
 final class SpendingBreakdown
 {
@@ -23,7 +25,8 @@ final class SpendingBreakdown
     public function __construct(
         private readonly HibiscusReader $hibiscus,
         private readonly CategoryRepository $categories,
-        private readonly Connection $connection,
+        private readonly PotRepository $pots,
+        private readonly PotRuleRunner $potRules,
     ) {
     }
 
@@ -36,10 +39,10 @@ final class SpendingBreakdown
     {
         $all = $this->categories->all();
         $assign = $this->categories->allAssignments();
-        $splits = [];
-        foreach ($this->connection->fetchAllAssociative('SELECT umsatz_id, category_id, amount FROM tx_split') as $s) {
-            $splits[(int) $s['umsatz_id']][] = [null === $s['category_id'] ? null : (int) $s['category_id'], abs((float) $s['amount'])];
-        }
+        $this->potRules->run();
+        $foreign = array_filter($this->pots->all(), static fn (array $p) => $p['is_foreign']);
+        $potOf = $this->pots->assignments();
+        $splits = $this->pots->splits();
 
         $sums = [];
         $counts = [];
@@ -48,8 +51,11 @@ final class SpendingBreakdown
                 break;
             }
             $sign = $tx['betrag'] < 0 ? 1 : -1; // Ausgabe positiv, Erstattung negativ
-            $parts = $splits[$tx['id']] ?? [[$assign[$tx['id']]['category_id'] ?? null, abs($tx['betrag'])]];
-            foreach ($parts as [$cat, $amount]) {
+            foreach (TxParts::resolve($tx['betrag'], $assign[$tx['id']]['category_id'] ?? null, $potOf[$tx['id']]['pot_id'] ?? null, $splits[$tx['id']] ?? []) as $part) {
+                if (isset($foreign[$part['pot'] ?? 0])) {
+                    continue;
+                }
+                [$cat, $amount] = [$part['category'], abs($part['amount'])];
                 $c = null !== $cat ? ($all[$cat] ?? null) : null;
                 if (null === $c) {
                     if ($sign < 0) {

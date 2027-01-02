@@ -1,0 +1,30 @@
+{% extends 'layout.html.twig' %}
+{% block title %}Töpfe{% endblock %}
+{% block heading %}Töpfe{% endblock %}
+{% block subheading %}<p class="muted">Geld, das du für andere verwaltest oder für etwas zurücklegst. Jeder Topf hat seinen eigenen Stand, auf deinen Konten ändert sich nichts.</p>{% endblock %}
+
+{% block content %}
+{% set active = pots|filter(p => not p.archived) %}
+{% set archived = pots|filter(p => p.archived) %}
+<div class="pot-layout">
+    <section class="card">
+        <header class="card-head"><h2>Deine Töpfe</h2></header>
+        {% if active is empty %}
+            <p class="muted">Noch keiner. Leg den ersten Topf an, danach kannst du Einträge von Hand machen und Buchungen zuordnen.</p>
+        {% else %}
+            {{ include('pots/_list.html.twig', {pots: active}) }}
+        {% endif %}
+        {% if archived is not empty %}
+            <details class="rename"><summary>Archiv ({{ archived|length }})</summary>{{ include('pots/_list.html.twig', {pots: archived}) }}</details>
+        {% endif %}
+    </section>
+    <section class="card">
+        <header class="card-head"><h2>Neuer Topf</h2></header>
+        <form class="loan-form" method="post" action="{{ path('app_pot_create') }}">
+            <input type="hidden" name="_csrf_token" value="{{ csrf_token('pot') }}">
+            {{ include('pots/_fields.html.twig', {pot: null}) }}
+            <div class="form-actions"><button class="btn btn-primary btn-sm" type="submit">Anlegen</button></div>
+        </form>
+    </section>
+</div>
+{% endblock %}

@@ -16,7 +16,7 @@ use Symfony\Component\Routing\Attribute\Route;
 /** Kategorien und Regeln verwalten (nur App-Schema). */
 final class CategoryController extends AbstractController
 {
-    private const FIELDS = ['any' => 'Empfänger oder Zweck enthält', 'name' => 'Empfänger enthält', 'purpose' => 'Verwendungszweck enthält', 'iban' => 'IBAN ist'];
+    public const FIELDS = ['any' => 'Empfänger oder Zweck enthält', 'name' => 'Empfänger enthält', 'purpose' => 'Verwendungszweck enthält', 'iban' => 'IBAN ist'];
 
     #[Route('/kategorien', name: 'app_categories', methods: ['GET'])]
     public function index(CategoryRepository $categories, Categorizer $categorizer, Connection $connection): Response
